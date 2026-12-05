@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>元气打卡 · 运动与经期</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:#fdf2f0;color:#4a3335;max-width:520px;margin:0 auto;min-height:100vh;padding-bottom:76px;}
+header{background:linear-gradient(135deg,#ff7aa2,#ffb37a);color:#fff;padding:18px 16px 14px;border-radius:0 0 22px 22px;box-shadow:0 4px 14px rgba(255,122,162,.3);}
+header h1{font-size:20px;display:flex;align-items:center;gap:8px;}
+#syncStatus{font-size:11px;opacity:.7;margin-top:5px;display:block;transition:opacity .3s;}
+#phasePill{display:inline-block;margin-top:8px;background:rgba(255,255,255,.25);padding:4px 12px;border-radius:999px;font-size:12px;font-weight:600;}
+.tabbar{position:fixed;bottom:0;left:0;right:0;background:#fff;display:flex;border-top:1px solid #f3dfe0;max-width:520px;margin:0 auto;z-index:50;}
+.tabbar .tab{flex:1;text-align:center;padding:9px 0 10px;font-size:11px;color:#b89a9c;cursor:pointer;user-select:none;}
+.tabbar .tab .ico{font-size:20px;display:block;margin-bottom:2px;}
+.tabbar .tab.active{color:#ff5c8a;font-weight:700;}
+.tabpage{display:none;padding:14px 14px 20px;}
+.tabpage.active{display:block;}
+.card{background:#fff;border-radius:16px;padding:14px;box-shadow:0 2px 10px rgba(220,150,150,.12);margin-bottom:12px;}
+.card h3{font-size:14px;margin-bottom:10px;color:#8a5a60;}
+.btn{border:none;border-radius:12px;padding:12px 16px;font-size:15px;font-weight:700;cursor:pointer;background:linear-gradient(135deg,#ff7aa2,#ff9d6e);color:#fff;width:100%;}
+.btn.ghost{background:#fff2f0;color:#ff5c8a;border:1.5px solid #ffd3dd;}
+.btn.small{width:auto;padding:8px 14px;font-size:13px;}
+input,select{font-family:inherit;font-size:14px;padding:9px 10px;border:1.5px solid #f0d5d8;border-radius:10px;background:#fff;color:#4a3335;width:100%;}
+input:focus,select:focus{outline:none;border-color:#ff8fab;}
+.row{display:flex;gap:8px;align-items:center;}
+.muted{color:#b89a9c;font-size:12px;}
+/* 日期导航 */
+.datenav{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;}
+.datenav .navbtn{width:38px;height:38px;border-radius:50%;border:none;background:#fff;box-shadow:0 2px 8px rgba(220,150,150,.18);font-size:17px;color:#ff5c8a;cursor:pointer;}
+.datenav .navtitle{font-size:15px;font-weight:700;}
+/* 相位卡 */
+.phasecard{border-radius:16px;padding:14px;color:#fff;margin-bottom:12px;}
+.phasecard .pname{font-size:16px;font-weight:800;}
+.phasecard .ptip{font-size:12.5px;margin-top:6px;line-height:1.6;opacity:.95;}
+/* 运动项 */
+.exitem{display:flex;align-items:center;gap:10px;background:#fff;border-radius:14px;padding:12px;margin-bottom:9px;box-shadow:0 2px 8px rgba(220,150,150,.10);}
+.exitem .em{font-size:24px;}
+.exitem .info{flex:1;min-width:0;}
+.exitem .nm{font-size:15px;font-weight:700;}
+.exitem .tg{font-size:11.5px;color:#b89a9c;margin-top:2px;}
+.exitem.done{opacity:.62;}
+.exitem.done .nm{text-decoration:line-through;}
+.chkbtn{width:42px;height:42px;border-radius:50%;border:2.5px solid #ffc9d6;background:#fff;font-size:19px;color:transparent;cursor:pointer;flex-shrink:0;transition:all .15s;display:flex;align-items:center;justify-content:center;}
+.chkbtn.on{background:linear-gradient(135deg,#ff7aa2,#ff9d6e);border-color:transparent;color:#fff;transform:scale(1.06);}
+.minbox{display:flex;align-items:center;gap:4px;margin-top:6px;}
+.minbox input{width:64px;padding:5px 8px;font-size:13px;}
+.minbox span{font-size:12px;color:#b89a9c;}
+.summary{background:linear-gradient(135deg,#fff0f3,#fff7ec);border-radius:14px;padding:12px 14px;font-size:13.5px;font-weight:600;color:#8a5a60;margin-bottom:12px;display:flex;justify-content:space-between;}
+/* 经期 */
+.bigperiod{font-size:16px;padding:15px;}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:8px;}
+.cal .hd{font-size:11px;color:#b89a9c;text-align:center;padding:3px 0;}
+.cal .cell{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:12.5px;border-radius:9px;background:#faf5f4;position:relative;}
+.cal .cell.other{opacity:.28;}
+.cal .cell.today{outline:2px solid #ff8fab;font-weight:800;}
+.cal .cell.pd{background:#ff5c8a;color:#fff;font-weight:700;}
+.cal .cell.pp{background:#ffd9e3;color:#d64d78;}
+.cal .cell.ov::after{content:'';position:absolute;bottom:3px;width:5px;height:5px;border-radius:50%;background:#a06cf0;}
+.cal .cell.wk::before{content:'';position:absolute;top:3px;width:5px;height:5px;border-radius:50%;background:#ffb37a;}
+.hisitem{display:flex;justify-content:space-between;align-items:center;padding:10px 4px;border-bottom:1px dashed #f3dfe0;font-size:13.5px;}
+.hisitem .del{color:#d9a8ae;font-size:16px;padding:4px 8px;cursor:pointer;border:none;background:none;}
+/* 统计 */
+.seg{display:flex;background:#f7e6e3;border-radius:12px;padding:3px;margin-bottom:12px;}
+.seg div{flex:1;text-align:center;padding:8px 0;font-size:13.5px;border-radius:9px;cursor:pointer;color:#a07a7e;font-weight:600;}
+.seg div.on{background:#fff;color:#ff5c8a;box-shadow:0 1px 5px rgba(0,0,0,.08);font-weight:800;}
+.statgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px;}
+.stat{background:#fff;border-radius:14px;padding:12px 8px;text-align:center;box-shadow:0 2px 8px rgba(220,150,150,.10);}
+.stat .v{font-size:19px;font-weight:800;color:#ff5c8a;}
+.stat .l{font-size:11px;color:#b89a9c;margin-top:3px;}
+.bars{display:flex;align-items:flex-end;gap:6px;height:130px;padding:6px 2px 0;}
+.bars .bcol{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;}
+.bars .bar{width:70%;max-width:34px;background:linear-gradient(180deg,#ff8fab,#ffb37a);border-radius:6px 6px 3px 3px;min-height:3px;position:relative;}
+.bars .bar .bv{position:absolute;top:-17px;left:50%;transform:translateX(-50%);font-size:10px;color:#a07a7e;white-space:nowrap;}
+.bars .bl{font-size:10.5px;color:#a07a7e;margin-top:5px;}
+.bars .bcol.todayc .bl{color:#ff5c8a;font-weight:800;}
+.hmap{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;}
+.hmap .hd{font-size:11px;color:#b89a9c;text-align:center;padding:2px 0;}
+.hmap .cell{aspect-ratio:1;border-radius:8px;background:#f6efee;display:flex;align-items:center;justify-content:center;font-size:10.5px;color:#8a6a6e;}
+.hmap .cell.blank{background:transparent;}
+.hmap .cell.today{outline:2px solid #ff8fab;}
+.xbar{margin-bottom:9px;}
+.xbar .xl{display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px;}
+.xbar .track{height:10px;background:#f6e9e8;border-radius:99px;overflow:hidden;}
+.xbar .fill{height:100%;background:linear-gradient(90deg,#ff8fab,#ffb37a);border-radius:99px;}
+/* 设置 */
+.setrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 2px;border-bottom:1px dashed #f3dfe0;}
+.setrow label{font-size:14px;font-weight:600;}
+.setrow input{width:80px;text-align:center;}
+.exmanage{display:flex;align-items:center;gap:8px;padding:8px 2px;border-bottom:1px dashed #f3dfe0;font-size:14px;}
+.exmanage .del{margin-left:auto;color:#d9a8ae;border:none;background:none;font-size:15px;cursor:pointer;padding:4px 8px;}
+.addbox{background:#fff;border-radius:16px;padding:14px;box-shadow:0 2px 10px rgba(220,150,150,.12);}
+.addbox h3{font-size:14px;margin-bottom:10px;color:#8a5a60;}
+.emojipick{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;}
+.emojipick span{font-size:22px;padding:5px;border-radius:10px;cursor:pointer;border:2px solid transparent;}
+.emojipick span.sel{border-color:#ff8fab;background:#fff0f3;}
+.toast{position:fixed;top:18px;left:50%;transform:translateX(-50%);background:rgba(60,35,40,.92);color:#fff;padding:10px 20px;border-radius:999px;font-size:13.5px;z-index:99;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap;}
+.toast.show{opacity:1;}
+/* 经期编辑弹窗 */
+.epm-bg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:90;display:flex;align-items:center;justify-content:center;}
+.epm-box{background:#fff;border-radius:18px;padding:20px;width:280px;box-shadow:0 8px 32px rgba(0,0,0,.2);}
+.epm-box h4{font-size:16px;margin-bottom:14px;color:#8a5a60;text-align:center;}
+.epm-box label{display:block;font-size:13px;color:#b89a9c;margin-bottom:4px;margin-top:10px;}
+.epm-box input{width:100%;padding:10px;border:1.5px solid #f0d5d8;border-radius:10px;font-size:14px;}
+.epm-acts{display:flex;gap:8px;margin-top:16px;}
+.pop{animation:pop .3s;}
+@keyframes pop{0%{transform:scale(.7);}60%{transform:scale(1.15);}100%{transform:scale(1);}}
+</style>
+</head>
+<body>
+<header>
+  <h1>🌸 元气打卡</h1>
+  <span id="syncStatus">加载中…</span>
+  <div id="phasePill"></div>
+</header>
+
+<!-- ========== Tab1 今日打卡 ========== -->
+<div class="tabpage active" id="page-checkin">
+  <div class="datenav">
+    <button class="navbtn" onclick="shiftDate(-1)">‹</button>
+    <div class="navtitle" id="dateTitle"></div>
+    <button class="navbtn" onclick="shiftDate(1)">›</button>
+  </div>
+  <div id="phaseCard"></div>
+  <div class="summary" id="daySummary"></div>
+  <div id="exList"></div>
+  <div class="addbox">
+    <h3>➕ 添加自定义运动</h3>
+    <div class="emojipick" id="emojiPick"></div>
+    <div class="row" style="margin-bottom:8px;">
+      <input id="newExName" placeholder="运动名称，如：游泳" style="flex:1.4;">
+      <input id="newExTarget" placeholder="目标，如：30分钟" style="flex:1;">
+    </div>
+    <div class="row">
+      <input id="newExMin" type="number" min="0" placeholder="默认时长(分钟，可空)" style="flex:1;">
+      <button class="btn small" style="flex:1;" onclick="addExercise()">添加</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== Tab2 经期记录 ========== -->
+<div class="tabpage" id="page-period">
+  <div class="card" id="periodStatus"></div>
+  <div style="margin-bottom:12px;" id="periodBtnWrap"></div>
+  <div class="card">
+    <h3>🗓 本月日历</h3>
+    <div class="cal" id="periodCal"></div>
+    <div class="muted" style="margin-top:8px;">🟥 经期 ｜ 🌸 预测经期 ｜ 🟣 排卵期 ｜ 🟠 已运动</div>
+  </div>
+  <div class="card">
+    <h3>🩸 补记一次经期</h3>
+    <div class="row" style="margin-bottom:8px;">
+      <input type="date" id="bpStart">
+      <input type="date" id="bpEnd">
+    </div>
+    <button class="btn ghost small" onclick="addPeriodManual()">补记保存</button>
+  </div>
+  <div class="card">
+    <h3>📖 历史记录</h3>
+    <div id="periodHistory"></div>
+  </div>
+</div>
+
+<!-- ========== Tab3 统计 ========== -->
+<div class="tabpage" id="page-stats">
+  <div class="seg" id="statSeg">
+    <div data-m="week" class="on" onclick="setStatMode('week')">周</div>
+    <div data-m="month" onclick="setStatMode('month')">月</div>
+    <div data-m="year" onclick="setStatMode('year')">年</div>
+  </div>
+  <div class="statgrid" id="statCards"></div>
+  <div class="card" id="statChartWrap"></div>
+  <div class="card" id="statBreakdown"></div>
+  <div class="card" id="periodStats"></div>
+</div>
+
+<!-- ========== Tab4 设置 ========== -->
+<div class="tabpage" id="page-settings">
+  <div class="card">
+    <h3>🌸 周期参数</h3>
+    <div class="setrow"><label>周期长度（天）</label><input type="number" id="cfgCycle" min="20" max="45"></div>
+    <div class="setrow"><label>经期长度（天）</label><input type="number" id="cfgPlen" min="2" max="12"></div>
+    <div style="margin-top:12px;"><button class="btn small" onclick="saveCfg()">保存参数</button></div>
+  </div>
+  <div class="card">
+    <h3>🏃‍♀️ 运动项目管理</h3>
+    <div id="exManage"></div>
+    <div class="muted" style="margin-top:8px;">添加新项目在「打卡」页底部。删除项目不会删历史打卡数据。</div>
+  </div>
+  <div class="card">
+    <h3>💾 数据</h3>
+    <button class="btn ghost small" onclick="exportJSON()">导出全部数据（JSON）</button>
+    <div class="muted" style="margin-top:10px;">数据保存在 Supabase 数据库，本机浏览器也有缓存；断网可正常打卡，恢复后自动同步。</div>
+  </div>
+</div>
+
+<div class="tabbar">
+  <div class="tab active" data-tab="checkin" onclick="switchTab('checkin')"><span class="ico">✅</span>打卡</div>
+  <div class="tab" data-tab="period" onclick="switchTab('period')"><span class="ico">🌸</span>经期</div>
+  <div class="tab" data-tab="stats" onclick="switchTab('stats')"><span class="ico">📊</span>统计</div>
+  <div class="tab" data-tab="settings" onclick="switchTab('settings')"><span class="ico">⚙️</span>设置</div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ==================== 配置 ==================== */
+const SB_URL='https://wvdydtwtgvtaraypqpzt.supabase.co';
+const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Ind2ZHlkdHd0Z3Z0YXJheXBxcHp0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM4NTcyODcsImV4cCI6MjA5OTQzMzI4N30.iC5X_LjemI3W05BdeF9gQm3DOHkkVqSg9QtKQyffAnw';
+const SB_TABLE='punch_data';       // 复用打卡系统同一张KV表
+const SB_ID='fitness_tracker_v1';  // 本应用独立id，与星星乐园/暑假打卡数据隔离
+const LS_KEY='fitness_tracker_v1';
+const VER='v1.0.1';
+
+/* ==================== 状态 ==================== */
+let D=null;
+let _booted=false,_syncTimer=null,_syncOk=false;
+let curTab='checkin';
+let viewDate=todayStr();   // 打卡页当前查看日期
+let statMode='week';
+let pickedEmoji='🏊‍♀️';
+
+/* ==================== 工具 ==================== */
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6);}
+function dstr(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function todayStr(){return dstr(new Date());}
+function parseD(s){const p=s.split('-');return new Date(+p[0],+p[1]-1,+p[2]);}
+function diffDays(a,b){return Math.round((parseD(b)-parseD(a))/86400000);}
+function addDays(s,n){const d=parseD(s);d.setDate(d.getDate()+n);return dstr(d);}
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+// 键序无关的规范化序列化（jsonb round-trip 不保键序，直接 JSON.stringify 对比会误判）
+function cstr(v){
+  if(v===null||typeof v!=='object')return JSON.stringify(v);
+  if(Array.isArray(v))return '['+v.map(cstr).join(',')+']';
+  return '{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+cstr(v[k])).join(',')+'}';
+}
+function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2200);}
+
+function defaultData(){
+  return {
+    version:1,
+    exercises:[
+      {id:'e_zone2',    name:'Zone 2 有氧',  emoji:'🏃‍♀️', target:'45分钟 · 心率约145', defMin:45},
+      {id:'e_strength', name:'力量训练',      emoji:'🏋️', target:'30-45分钟',          defMin:40},
+      {id:'e_stability',name:'稳定性训练',    emoji:'🤸‍♀️', target:'10分钟',             defMin:10},
+      {id:'e_vo2',      name:'VO2 max 间歇', emoji:'⚡',   target:'按课表安排',         defMin:20},
+      {id:'e_yoga',     name:'拉伸 / 瑜伽',   emoji:'🧘‍♀️', target:'15分钟',             defMin:15},
+      {id:'e_walk',     name:'步行',          emoji:'👟',   target:'8000步',            defMin:0}
+    ],
+    checkins:{},  // {"2026-08-06":{"e_zone2":{"m":45}}}
+    periods:[{start:'2026-07-15',end:'2026-07-21'}],  // 主人已确认的最近经期
+    cfg:{cycle:30,plen:7}
+  };
+}
+
+/* ==================== 周期计算 ==================== */
+const PHASE_INFO={
+  jing:{name:'经期',  c1:'#e0507a',c2:'#f0829f',tip:'身体在修复，降低强度：散步、轻柔瑜伽、拉伸就好，前2天可以完全休息。避免HIIT和大重量。'},
+  pao:{name:'卵泡期', c1:'#f0932b',c2:'#ffc46b',tip:'雌激素回升、状态走强——力量训练黄金窗口！可以加VO2 max间歇，大胆上强度。'},
+  pai:{name:'排卵期', c1:'#8e5cf0',c2:'#b79bf5',tip:'状态巅峰期，高强度随便挑；注意关节稳定，跳跃落地动作控制一点。'},
+  huang:{name:'黄体期',c1:'#3a9b6e',c2:'#7cc9a2',tip:'Zone 2燃脂效率最高窗口，保持45分钟有氧；力量减重10-20%，跳过VO2 max；加镁（南瓜籽/黑巧/香蕉），碳水渴望选复合碳水。'},
+  late:{name:'经期推迟',c1:'#7a8a99',c2:'#a9b8c4',tip:'经期比预测晚了。继续黄体期方案：Zone 2为主、力量减重；若推迟超过7天，留意身体状态。'}
+};
+function lastStartBefore(ds){let last=null;for(const p of D.periods){if(p.start<=ds&&(!last||p.start>last))last=p.start;}return last;}
+function phaseOf(ds){
+  for(const p of D.periods){
+    const e=p.end||(p.start<=todayStr()?todayStr():p.start);
+    if(p.start<=ds&&ds<=e)return{k:'jing',day:diffDays(p.start,ds)+1,real:true};
+  }
+  const last=lastStartBefore(ds);
+  if(!last)return{k:'huang',day:0,real:false};
+  const day=diffDays(last,ds)+1,c=D.cfg.cycle,pl=D.cfg.plen;
+  if(day<=pl)return{k:'jing',day,real:false};
+  if(day<=13)return{k:'pao',day,real:false};
+  if(day<=16)return{k:'pai',day,real:false};
+  if(day<=c)return{k:'huang',day,real:false};
+  return{k:'late',day:day-c,real:false};
+}
+function nextPeriodInfo(){
+  let latest=null;for(const p of D.periods){if(!latest||p.start>latest)latest=p.start;}
+  if(!latest)return null;
+  const next=addDays(latest,D.cfg.cycle);
+  return{next,daysLeft:diffDays(todayStr(),next)};
+}
+
+/* ==================== Supabase 同步（沿袭打卡系统验证过的模式） ==================== */
+function sbHeaders(){return {'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json'};}
+function showSync(msg){const el=document.getElementById('syncStatus');if(el){el.textContent=msg;el.style.opacity='1';setTimeout(()=>{el.style.opacity='0.6';},2000);}}
+
+function serverSync(){
+  if(!_booted||!D) return;   // 启动完成前禁止上行，防占位空数据覆盖云端
+  if(_syncTimer) clearTimeout(_syncTimer);
+  _syncTimer=setTimeout(()=>{
+    _syncTimer=null;   // 触发后立即复位，否则 healSync 的 in-flight 守卫会永久卡住
+    fetch(SB_URL+'/rest/v1/'+SB_TABLE,{
+      method:'POST',
+      headers:Object.assign(sbHeaders(),{'Prefer':'resolution=merge-duplicates'}),
+      body:JSON.stringify({id:SB_ID,data:D,updated_at:new Date().toISOString()})
+    }).then(r=>{
+      if(r.ok){_syncOk=true;showSync('✅ 已同步');}
+      else{_syncOk=false;showSync('⚠️ 同步失败');}
+    }).catch(()=>{_syncOk=false;showSync('⚠️ 离线模式');});
+  },400);
+}
+
+async function loadFromServer(){
+  try{
+    const r=await fetch(SB_URL+'/rest/v1/'+SB_TABLE+'?id=eq.'+SB_ID+'&select=data',{headers:sbHeaders()});
+    if(!r.ok) return null;
+    const rows=await r.json();
+    if(rows&&rows[0]&&rows[0].data&&rows[0].data.version===1) return rows[0].data;
+  }catch(e){}
+  return null;
+}
+
+function saveLocal(){try{localStorage.setItem(LS_KEY,JSON.stringify(D));}catch(e){}}
+function loadLocal(){try{const s=localStorage.getItem(LS_KEY);if(s){const d=JSON.parse(s);if(d&&d.version===1)return d;}}catch(e){}return null;}
+
+function commit(){prune();saveLocal();renderAll();serverSync();}
+function prune(){
+  const cutoff=addDays(todayStr(),-730);
+  for(const ds in D.checkins){if(ds<cutoff)delete D.checkins[ds];}
+}
+
+/* ==================== 打卡操作 ==================== */
+function shiftDate(n){
+  const nd=addDays(viewDate,n);
+  if(nd>todayStr())return;   // 不能打未来的卡
+  viewDate=nd;renderCheckin();
+}
+function isDone(ds,exId){return !!(D.checkins[ds]&&D.checkins[ds][exId]);}
+function toggleEx(exId,btn){
+  if(!D.checkins[viewDate])D.checkins[viewDate]={};
+  if(D.checkins[viewDate][exId]){
+    delete D.checkins[viewDate][exId];
+    if(!Object.keys(D.checkins[viewDate]).length)delete D.checkins[viewDate];
+  }else{
+    const ex=D.exercises.find(e=>e.id===exId);
+    D.checkins[viewDate][exId]={m:(ex&&ex.defMin)||null};
+    if(btn){btn.classList.add('pop');}
+    const total=D.exercises.filter(e=>isDone(viewDate,e.id)).length;
+    if(total===D.exercises.length&&D.exercises.length>0)setTimeout(()=>toast('🎉 今日全部完成，太棒了！'),300);
+  }
+  commit();
+}
+function setMinutes(exId,v){
+  if(!D.checkins[viewDate]||!D.checkins[viewDate][exId])return;
+  const n=parseInt(v,10);
+  D.checkins[viewDate][exId].m=isNaN(n)||n<0?null:n;
+  saveLocal();serverSync();renderSummary();
+}
+function addExercise(){
+  const name=document.getElementById('newExName').value.trim();
+  const target=document.getElementById('newExTarget').value.trim();
+  const min=parseInt(document.getElementById('newExMin').value,10);
+  if(!name){toast('先填运动名称哦');return;}
+  D.exercises.push({id:'e_'+uid(),name:name,emoji:pickedEmoji,target:target||'自定义',defMin:isNaN(min)?0:min});
+  document.getElementById('newExName').value='';document.getElementById('newExTarget').value='';document.getElementById('newExMin').value='';
+  toast('已添加：'+name);
+  commit();
+}
+function delExercise(exId){
+  const ex=D.exercises.find(e=>e.id===exId);
+  if(!ex)return;
+  if(!confirm('删除「'+ex.name+'」？历史打卡记录会保留。'))return;
+  D.exercises=D.exercises.filter(e=>e.id!==exId);
+  commit();
+}
+
+/* ==================== 经期操作 ==================== */
+function startPeriodToday(){
+  const last=D.periods[D.periods.length-1];
+  if(last&&!last.end){toast('经期已在记录中');return;}
+  var e=addDays(todayStr(),D.cfg.plen-1);
+  D.periods.push({start:todayStr(),end:e});
+  D.periods.sort((a,b)=>a.start<b.start?-1:1);
+  toast('🩸 已记录经期开始（预计'+D.cfg.plen+'天），好好休息');
+  commit();
+}
+function endPeriodToday(){
+  const last=D.periods[D.periods.length-1];
+  if(!last||last.end){toast('当前没有进行中的经期');return;}
+  last.end=todayStr();
+  toast('已记录经期结束，共 '+diffDays(last.start,last.end)+1+' 天');
+  commit();
+}
+function addPeriodManual(){
+  const s=document.getElementById('bpStart').value,e=document.getElementById('bpEnd').value;
+  if(!s){toast('至少填开始日期');return;}
+  if(e&&e<s){toast('结束日期不能早于开始日期');return;}
+  D.periods.push({start:s,end:e||null});
+  D.periods.sort((a,b)=>a.start<b.start?-1:1);
+  document.getElementById('bpStart').value='';document.getElementById('bpEnd').value='';
+  toast('补记完成');
+  commit();
+}
+// 补记：选开始日期后自动填入结束日期
+function onBpStartChange(){
+  var s=document.getElementById('bpStart').value;
+  if(s)document.getElementById('bpEnd').value=addDays(s,D.cfg.plen-1);
+}
+// 编辑已有经期记录
+function editPeriod(startKey){
+  var idx=-1;for(var i=0;i<D.periods.length;i++){if(D.periods[i].start===startKey){idx=i;break;}}
+  if(idx<0)return;
+  var p=D.periods[idx];
+  var bg=document.createElement('div');bg.className='epm-bg';bg.id='editPeriodModal';
+  bg.innerHTML='<div class="epm-box"><h4>✏️ 修改经期记录</h4>'+
+    '<label>开始日期</label><input type="date" id="epStart" value="'+p.start+'">'+
+    '<label>结束日期</label><input type="date" id="epEnd" value="'+(p.end||'')+'">'+
+    '<div class="muted" style="margin-top:6px;font-size:11px;">不填结束日期=经期尚未结束</div>'+
+    '<div class="epm-acts">'+
+    '<button class="btn ghost" style="flex:1;" onclick="closeEditPeriod()">取消</button>'+
+    '<button class="btn" style="flex:1;" onclick="saveEditPeriod(\''+startKey+'\')">保存</button>'+
+    '</div></div>';
+  document.body.appendChild(bg);
+  bg.addEventListener('click',function(ev){if(ev.target===bg)closeEditPeriod();});
+}
+function closeEditPeriod(){var m=document.getElementById('editPeriodModal');if(m)m.remove();}
+function saveEditPeriod(oldStart){
+  var s=document.getElementById('epStart').value,e=document.getElementById('epEnd').value;
+  if(!s){toast('开始日期不能为空');return;}
+  if(e&&e<s){toast('结束日期不能早于开始日期');return;}
+  for(var i=0;i<D.periods.length;i++){
+    if(D.periods[i].start===oldStart){D.periods[i].start=s;D.periods[i].end=e||null;break;}
+  }
+  closeEditPeriod();commit();toast('已更新');
+}
+function delPeriod(i){
+  if(!confirm('删除这条经期记录？'))return;
+  D.periods.splice(i,1);
+  commit();
+}
+
+/* ==================== 渲染：打卡页 ==================== */
+const WD=['周日','周一','周二','周三','周四','周五','周六'];
+function renderCheckin(){
+  const t=todayStr();
+  document.getElementById('dateTitle').textContent=
+    viewDate===t?'今天 · '+viewDate.slice(5).replace('-','/'):viewDate.slice(5).replace('-','/')+' '+WD[parseD(viewDate).getDay()];
+  // 相位卡
+  const ph=phaseOf(viewDate),info=PHASE_INFO[ph.k];
+  let label;
+  if(ph.k==='jing')label='经期第 '+ph.day+' 天'+(ph.real?'':'（预测）');
+  else if(ph.k==='late')label='经期推迟第 '+ph.day+' 天';
+  else label='周期第 '+ph.day+' 天 · '+info.name;
+  document.getElementById('phaseCard').innerHTML=
+    '<div class="phasecard" style="background:linear-gradient(135deg,'+info.c1+','+info.c2+');">'+
+    '<div class="pname">'+esc(label)+'</div><div class="ptip">💡 '+esc(info.tip)+'</div></div>';
+  renderSummary();
+  // 运动列表
+  const html=D.exercises.map(ex=>{
+    const done=isDone(viewDate,ex.id);
+    const rec=(D.checkins[viewDate]||{})[ex.id]||{};
+    return '<div class="exitem'+(done?' done':'')+'">'+
+      '<span class="em">'+ex.emoji+'</span>'+
+      '<div class="info"><div class="nm">'+esc(ex.name)+'</div><div class="tg">'+esc(ex.target)+'</div>'+
+      (done?'<div class="minbox"><input type="number" min="0" placeholder="时长" value="'+(rec.m==null?'':rec.m)+'" onchange="setMinutes(\''+ex.id+'\',this.value)"><span>分钟</span></div>':'')+
+      '</div>'+
+      '<button class="chkbtn'+(done?' on':'')+'" onclick="toggleEx(\''+ex.id+'\',this)">✓</button></div>';
+  }).join('');
+  document.getElementById('exList').innerHTML=html||'<div class="muted">还没有运动项目，在下方添加吧</div>';
+}
+function renderSummary(){
+  const done=D.exercises.filter(e=>isDone(viewDate,e.id)).length;
+  const mins=dayMinutes(viewDate);
+  document.getElementById('daySummary').innerHTML='<span>✅ 已完成 '+done+' / '+D.exercises.length+' 项</span><span>⏱ '+mins+' 分钟</span>';
+}
+function renderEmojiPick(){
+  const opts=['🏊‍♀️','🚴‍♀️','💃','🥊','🏸','⛰️','🧗‍♀️','🏇','⛸️','🤺','🏄‍♀️','🎯'];
+  document.getElementById('emojiPick').innerHTML=opts.map(e=>
+    '<span class="'+(e===pickedEmoji?'sel':'')+'" onclick="pickedEmoji=\''+e+'\';renderEmojiPick();">'+e+'</span>').join('');
+}
+
+/* ==================== 渲染：经期页 ==================== */
+function renderPeriod(){
+  const t=todayStr(),ph=phaseOf(t),info=PHASE_INFO[ph.k];
+  const np=nextPeriodInfo();
+  let statusHtml;
+  const last=D.periods[D.periods.length-1];
+  const inPeriod=last&&!last.end&&last.start<=t;
+  if(inPeriod){
+    statusHtml='<div style="font-size:16px;font-weight:800;color:#e0507a;">🩸 经期第 '+diffDays(last.start,t)+' 天</div>'+
+      '<div class="muted" style="margin-top:6px;">本次从 '+last.start+' 开始'+(np?'<br>预计下次 '+np.next:'')+'</div>';
+  }else{
+    let line1;
+    if(ph.k==='late')line1='经期推迟第 '+ph.day+' 天';
+    else line1='周期第 '+ph.day+' 天 · '+info.name+(ph.k==='jing'?'（预测）':'');
+    statusHtml='<div style="font-size:16px;font-weight:800;color:'+info.c1+';">'+esc(line1)+'</div>'+
+      (np?'<div class="muted" style="margin-top:6px;">预计下次经期 <b style="color:#e0507a;">'+np.next+'</b>'+(np.daysLeft>=0?'（还有 '+np.daysLeft+' 天）':'（已超期 '+(-np.daysLeft)+' 天）')+'</div>':'');
+  }
+  document.getElementById('periodStatus').innerHTML=statusHtml;
+  document.getElementById('periodBtnWrap').innerHTML=inPeriod?
+    '<button class="btn bigperiod ghost" onclick="endPeriodToday()">☑️ 经期今天结束</button>':
+    '<button class="btn bigperiod" onclick="startPeriodToday()">🩸 今天姨妈来了</button>';
+  renderPeriodCal();
+  // 历史
+  const sorted=[...D.periods].sort((a,b)=>a.start<b.start?1:-1);
+  document.getElementById('periodHistory').innerHTML=sorted.map((p)=>{
+    const realIdx=D.periods.indexOf(p);
+    const len=p.end?diffDays(p.start,p.end)+1+' 天':'进行中';
+    // 周期长度 = 本次开始 - 上一次开始
+    const prevIdx=D.periods.filter(q=>q.start<p.start).sort((a,b)=>a.start<b.start?1:-1)[0];
+    const cyc=prevIdx?'周期 '+diffDays(prevIdx.start,p.start)+' 天':'';
+    return '<div class="hisitem"><span>'+p.start.slice(5).replace('-','/')+' → '+(p.end?p.end.slice(5).replace('-','/'):'…')+
+      ' <span class="muted">'+len+(cyc?' · '+cyc:'')+'</span></span>'+
+      '<button class="del" style="color:#ff8fab;" onclick="editPeriod(\''+p.start+'\')">✎</button>'+
+      '<button class="del" onclick="delPeriod('+realIdx+')">✕</button></div>';
+  }).join('')||'<div class="muted">暂无记录</div>';
+}
+function renderPeriodCal(){
+  const now=new Date(),y=now.getFullYear(),m=now.getMonth();
+  const first=new Date(y,m,1),lead=(first.getDay()+6)%7,days=new Date(y,m+1,0).getDate();
+  const np=nextPeriodInfo();
+  let html=['一','二','三','四','五','六','日'].map(w=>'<div class="hd">'+w+'</div>').join('');
+  for(let i=0;i<lead;i++)html+='<div class="cell blank"></div>';
+  for(let d=1;d<=days;d++){
+    const ds=dstr(new Date(y,m,d));
+    const ph=phaseOf(ds);
+    let cls='cell';
+    if(ds===todayStr())cls+=' today';
+    if(ph.k==='jing')cls+=ph.real?' pd':' pp';
+    else if(np&&ds>=np.next&&ds<=addDays(np.next,D.cfg.plen-1))cls+=' pp';
+    else if(ph.k==='pai')cls+=' ov';
+    if(dayCount(ds)>0)cls+=' wk';
+    html+='<div class="'+cls+'">'+d+'</div>';
+  }
+  document.getElementById('periodCal').innerHTML=html;
+}
+
+/* ==================== 统计 ==================== */
+function dayCount(ds){const c=D.checkins[ds];return c?Object.keys(c).length:0;}
+function dayMinutes(ds){const c=D.checkins[ds];if(!c)return 0;let s=0;for(const k in c)s+=c[k].m||0;return s;}
+function streak(){
+  let n=0;const t=new Date();
+  if(dayCount(dstr(t))===0)t.setDate(t.getDate()-1);
+  while(dayCount(dstr(t))>0){n++;t.setDate(t.getDate()-1);}
+  return n;
+}
+function mondayOf(d){const x=new Date(d);x.setDate(x.getDate()-(x.getDay()+6)%7);return x;}
+function rangeStats(a,b){
+  let days=0,cnt=0,mins=0;
+  for(let ds=a;ds<=b;ds=addDays(ds,1)){
+    const c=dayCount(ds);if(c>0){days++;cnt+=c;mins+=dayMinutes(ds);}
+  }
+  return{days,cnt,mins};
+}
+function breakdown(a,b){
+  const agg={};
+  for(let ds=a;ds<=b;ds=addDays(ds,1)){
+    const c=D.checkins[ds];if(!c)continue;
+    for(const id in c){
+      if(!agg[id])agg[id]={cnt:0,mins:0};
+      agg[id].cnt++;agg[id].mins+=c[id].m||0;
+    }
+  }
+  const list=Object.keys(agg).map(id=>{
+    const ex=D.exercises.find(e=>e.id===id);
+    return{id,name:ex?ex.name:'（已删除项目）',emoji:ex?ex.emoji:'🏷️',cnt:agg[id].cnt,mins:agg[id].mins};
+  }).sort((x,y)=>y.cnt-x.cnt||y.mins-x.mins);
+  return list;
+}
+function setStatMode(m){
+  statMode=m;
+  document.querySelectorAll('#statSeg div').forEach(d=>d.classList.toggle('on',d.dataset.m===m));
+  renderStats();
+}
+function renderStats(){
+  const t=todayStr();
+  let a,b,title;
+  if(statMode==='week'){const md=mondayOf(new Date());a=dstr(md);b=dstr(new Date(md.getFullYear(),md.getMonth(),md.getDate()+6));title='本周（'+a.slice(5).replace('-','/')+' 起）';}
+  else if(statMode==='month'){const n=new Date();a=dstr(new Date(n.getFullYear(),n.getMonth(),1));b=dstr(new Date(n.getFullYear(),n.getMonth()+1,0));title=n.getFullYear()+' 年 '+(n.getMonth()+1)+' 月';}
+  else{const n=new Date();a=n.getFullYear()+'-01-01';b=n.getFullYear()+'-12-31';title=n.getFullYear()+' 全年';}
+  const re=t<b?t:b;   // 统计截止到今天（年视图图表仍画满12个月）
+  const s=rangeStats(a,re);
+  document.getElementById('statCards').innerHTML=
+    '<div class="stat"><div class="v">🔥 '+streak()+'</div><div class="l">连续打卡(天)</div></div>'+
+    '<div class="stat"><div class="v">'+s.days+'</div><div class="l">'+title+' 打卡(天)</div></div>'+
+    '<div class="stat"><div class="v">'+s.mins+'</div><div class="l">总时长(分钟)</div></div>';
+  // 图表区
+  let chartHtml='<h3>📈 '+title+' 运动时长</h3>';
+  if(statMode==='week'){
+    const md=mondayOf(new Date());
+    const data=[],labels=['一','二','三','四','五','六','日'];
+    let max=1;
+    for(let i=0;i<7;i++){const ds=dstr(new Date(md.getFullYear(),md.getMonth(),md.getDate()+i));const v=dayMinutes(ds);data.push({ds,v});if(v>max)max=v;}
+    chartHtml+='<div class="bars">'+data.map((d,i)=>{
+      const h=Math.max(3,Math.round(d.v/max*95));
+      return '<div class="bcol'+(d.ds===t?' todayc':'')+'"><div class="bar" style="height:'+h+'px;">'+(d.v?'<span class="bv">'+d.v+'</span>':'')+'</div><div class="bl">'+labels[i]+'</div></div>';
+    }).join('')+'</div>';
+  }else if(statMode==='month'){
+    const n=new Date(),y=n.getFullYear(),mo=n.getMonth();
+    const first=new Date(y,mo,1),lead=(first.getDay()+6)%7,dim=new Date(y,mo+1,0).getDate();
+    chartHtml+='<div class="hmap">'+['一','二','三','四','五','六','日'].map(w=>'<div class="hd">'+w+'</div>').join('');
+    for(let i=0;i<lead;i++)chartHtml+='<div class="cell blank"></div>';
+    for(let d=1;d<=dim;d++){
+      const ds=dstr(new Date(y,mo,d));
+      const v=dayMinutes(ds);
+      const alpha=v?Math.min(1,0.25+v/75):0;
+      const bg=v?'background:rgba(255,92,138,'+alpha.toFixed(2)+');color:'+(alpha>0.55?'#fff':'#8a4a54')+';':'';
+      chartHtml+='<div class="cell'+(ds===t?' today':'')+'" style="'+bg+'">'+d+'</div>';
+    }
+    chartHtml+='</div>';
+  }else{
+    const n=new Date(),y=n.getFullYear();
+    const months=[];let max=1;
+    for(let m2=0;m2<12;m2++){
+      const ma=y+'-'+String(m2+1).padStart(2,'0')+'-01';
+      const mb=dstr(new Date(y,m2+1,0));
+      const v=rangeStats(ma,mb<t?mb:t).mins;
+      months.push(v);if(v>max)max=v;
+    }
+    chartHtml+='<div class="bars">'+months.map((v,i)=>{
+      const h=Math.max(3,Math.round(v/max*95));
+      const cur=i===n.getMonth();
+      return '<div class="bcol'+(cur?' todayc':'')+'"><div class="bar" style="height:'+h+'px;">'+(v?'<span class="bv">'+(v>=1000?(v/1000).toFixed(1)+'k':v)+'</span>':'')+'</div><div class="bl">'+(i+1)+'月</div></div>';
+    }).join('')+'</div>';
+  }
+  document.getElementById('statChartWrap').innerHTML=chartHtml;
+  // 分布
+  const list=breakdown(a,t<b?t:b);
+  const maxCnt=list.length?list[0].cnt:1;
+  document.getElementById('statBreakdown').innerHTML='<h3>🧩 '+title+' 项目分布</h3>'+
+    (list.length?list.map(x=>
+      '<div class="xbar"><div class="xl"><span>'+x.emoji+' '+esc(x.name)+'</span><span class="muted">'+x.cnt+' 次 · '+x.mins+' 分钟</span></div>'+
+      '<div class="track"><div class="fill" style="width:'+Math.max(4,Math.round(x.cnt/maxCnt*100))+'%;"></div></div></div>'
+    ).join(''):'<div class="muted">本周期还没有打卡记录</div>');
+  // 经期统计
+  const ps=[...D.periods].sort((x,y)=>x.start<y.start?-1:1);
+  const cycs=[],lens=[];
+  for(let i=0;i<ps.length;i++){
+    if(ps[i].end)lens.push(diffDays(ps[i].start,ps[i].end)+1);
+    if(i>0)cycs.push(diffDays(ps[i-1].start,ps[i].start));
+  }
+  const avg=a2=>a2.length?Math.round(a2.reduce((x,y)=>x+y,0)/a2.length*10)/10:null;
+  const ac=avg(cycs),al=avg(lens);
+  const np2=nextPeriodInfo();
+  document.getElementById('periodStats').innerHTML='<h3>🌸 经期统计</h3>'+
+    '<div class="setrow"><label>已记录经期</label><span>'+ps.length+' 次</span></div>'+
+    '<div class="setrow"><label>平均周期</label><span>'+(ac?ac+' 天':'数据不足')+'</span></div>'+
+    '<div class="setrow"><label>平均经期长度</label><span>'+(al?al+' 天':'数据不足')+'</span></div>'+
+    '<div class="setrow" style="border:none;"><label>预计下次</label><span>'+(np2?np2.next:'—')+'</span></div>';
+}
+
+/* ==================== 渲染：设置 ==================== */
+function renderSettings(){
+  document.getElementById('cfgCycle').value=D.cfg.cycle;
+  document.getElementById('cfgPlen').value=D.cfg.plen;
+  document.getElementById('exManage').innerHTML=D.exercises.map(ex=>
+    '<div class="exmanage"><span>'+ex.emoji+'</span><span>'+esc(ex.name)+'</span><span class="muted">'+esc(ex.target)+'</span>'+
+    '<button class="del" onclick="delExercise(\''+ex.id+'\')">删除</button></div>').join('');
+}
+function saveCfg(){
+  const c=parseInt(document.getElementById('cfgCycle').value,10);
+  const p=parseInt(document.getElementById('cfgPlen').value,10);
+  if(isNaN(c)||c<20||c>45){toast('周期长度需在 20-45 天之间');return;}
+  if(isNaN(p)||p<2||p>12){toast('经期长度需在 2-12 天之间');return;}
+  D.cfg.cycle=c;D.cfg.plen=p;
+  toast('已保存');
+  commit();
+}
+function exportJSON(){
+  const blob=new Blob([JSON.stringify(D,null,2)],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='yuanqi_backup_'+todayStr()+'.json';
+  a.click();
+}
+
+/* ==================== 框架 ==================== */
+function renderAll(){
+  renderPhasePill();
+  if(curTab==='checkin')renderCheckin();
+  else if(curTab==='period'){renderPeriod();var bp=document.getElementById('bpStart');if(bp&&!bp._listener){bp.addEventListener('change',onBpStartChange);bp._listener=true;}}
+  else if(curTab==='stats')renderStats();
+  else renderSettings();
+}
+function renderPhasePill(){
+  if(!D)return;
+  const ph=phaseOf(todayStr());
+  let label;
+  if(ph.k==='jing')label='🩸 经期第 '+ph.day+' 天';
+  else if(ph.k==='late')label='⏳ 经期推迟 '+ph.day+' 天';
+  else label='📅 周期第 '+ph.day+' 天 · '+PHASE_INFO[ph.k].name;
+  document.getElementById('phasePill').textContent=label;
+}
+function switchTab(tab){
+  curTab=tab;
+  document.querySelectorAll('.tabbar .tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
+  document.querySelectorAll('.tabpage').forEach(p=>p.classList.remove('active'));
+  document.getElementById('page-'+tab).classList.add('active');
+  renderAll();
+}
+
+/* ==================== 启动 ==================== */
+async function initApp(){
+  renderEmojiPick();
+  const sd=await loadFromServer();
+  _booted=true;   // 云端数据已取回（或确认无数据），此后才允许上行同步
+  if(sd){
+    D=sd;_syncOk=true;saveLocal();showSync('✅ 已从云端加载');
+  }else{
+    const ld=loadLocal();
+    if(ld){D=ld;showSync('⚠️ 离线模式');}
+    else{D=defaultData();showSync('🌱 新的开始');}
+  }
+  renderAll();
+  serverSync();   // 本地有而云端无时，把数据补上去
+}
+// 云端探测/自愈：拉到云端数据则对齐；云端确无数据则把本地推上去；连不上则保持离线
+async function healSync(){
+  if(!_booted||!D||_syncTimer)return;
+  try{
+    const r=await fetch(SB_URL+'/rest/v1/'+SB_TABLE+'?id=eq.'+SB_ID+'&select=data',{headers:sbHeaders()});
+    if(!r.ok)return;
+    const rows=await r.json();
+    if(rows&&rows[0]&&rows[0].data&&rows[0].data.version===1){
+      const wasOff=!_syncOk;
+      if(cstr(rows[0].data)!==cstr(D)){D=rows[0].data;saveLocal();renderAll();showSync('🔄 已更新');}
+      else if(wasOff){showSync('✅ 已连接');}
+      _syncOk=true;
+    }else{
+      serverSync(); // 云端无此行，本地才是最新，推上去
+    }
+  }catch(e){}
+}
+// 切回页面时拉取云端最新（多设备同步）
+document.addEventListener('visibilitychange',async()=>{
+  if(document.visibilityState!=='visible')return;
+  healSync();
+});
+// 离线状态下每60秒自动探测重连（如Supabase项目恢复后无需刷新）
+setInterval(()=>{if(!_syncOk)healSync();},60000);
+initApp();
+</script>
+</body>
+</html>

@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>旅行账单</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:#eef7f8;color:#2c3e44;max-width:520px;margin:0 auto;min-height:100vh;padding-bottom:76px;}
+body.home{padding-bottom:24px;}
+header{background:linear-gradient(135deg,#0e8fa8,#2ec4b6);color:#fff;padding:18px 16px 14px;border-radius:0 0 22px 22px;box-shadow:0 4px 14px rgba(14,143,168,.3);}
+header h1{font-size:20px;display:flex;align-items:center;gap:8px;}
+#syncStatus{font-size:11px;opacity:.7;margin-top:5px;display:block;transition:opacity .3s;}
+#tripPill{display:inline-block;margin-top:8px;background:rgba(255,255,255,.25);padding:4px 12px;border-radius:999px;font-size:12px;font-weight:600;}
+#backBtn{display:inline-block;margin-top:8px;background:rgba(255,255,255,.25);padding:4px 12px;border-radius:999px;font-size:12px;font-weight:600;color:#fff;border:none;cursor:pointer;}
+.tabbar{position:fixed;bottom:0;left:0;right:0;background:#fff;display:flex;border-top:1px solid #d9ecee;max-width:520px;margin:0 auto;z-index:50;}
+.tabbar .tab{flex:1;text-align:center;padding:9px 0 10px;font-size:11px;color:#93b5ba;cursor:pointer;user-select:none;}
+.tabbar .tab .ico{font-size:20px;display:block;margin-bottom:2px;}
+.tabbar .tab.active{color:#0e8fa8;font-weight:700;}
+.tabpage{display:none;padding:14px 14px 20px;}
+.tabpage.active{display:block;}
+.card{background:#fff;border-radius:16px;padding:14px;box-shadow:0 2px 10px rgba(60,140,150,.10);margin-bottom:12px;}
+.card h3{font-size:14px;margin-bottom:10px;color:#4a747c;}
+.btn{border:none;border-radius:12px;padding:12px 16px;font-size:15px;font-weight:700;cursor:pointer;background:linear-gradient(135deg,#0e8fa8,#2ec4b6);color:#fff;width:100%;}
+.btn.ghost{background:#eef7f8;color:#0e8fa8;border:1.5px solid #bfe3e7;}
+.btn.danger{background:#fff;color:#d63a52;border:1.5px solid #f3c2cb;}
+.btn.small{width:auto;padding:8px 14px;font-size:13px;}
+input,select{font-family:inherit;font-size:14px;padding:9px 10px;border:1.5px solid #d5e8ea;border-radius:10px;background:#fff;color:#2c3e44;width:100%;}
+input:focus,select:focus{outline:none;border-color:#2ec4b6;}
+.row{display:flex;gap:8px;align-items:center;}
+.muted{color:#93b5ba;font-size:12px;}
+/* 首页行程卡 */
+.tripcard{display:flex;align-items:center;gap:12px;background:#fff;border-radius:16px;padding:14px;box-shadow:0 2px 10px rgba(60,140,150,.10);margin-bottom:10px;cursor:pointer;}
+.tripcard .te{font-size:28px;}
+.tripcard .ti{flex:1;min-width:0;}
+.tripcard .td{font-size:15.5px;font-weight:800;color:#16454e;}
+.tripcard .ts{font-size:11.5px;color:#93b5ba;margin-top:3px;}
+.tripcard .ta{text-align:right;}
+.tripcard .ta .v{font-size:16px;font-weight:800;color:#0e8fa8;white-space:nowrap;}
+.tripcard .ta .n{font-size:11px;color:#93b5ba;margin-top:3px;white-space:nowrap;}
+.tripcard .go{color:#c4dadd;font-size:18px;margin-left:2px;}
+.emojipick{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;}
+.emojipick span{font-size:22px;padding:5px;border-radius:10px;cursor:pointer;border:2px solid transparent;}
+.emojipick span.sel{border-color:#2ec4b6;background:#e8fbf4;}
+/* 记账 */
+.amountbox{display:flex;align-items:center;gap:8px;background:#f2fafb;border-radius:14px;padding:10px 14px;margin-bottom:10px;}
+.amountbox select{width:auto;border:none;background:transparent;font-size:17px;font-weight:800;color:#0e8fa8;padding:4px 2px;}
+.amountbox input{border:none;background:transparent;font-size:30px;font-weight:800;color:#16454e;padding:4px 0;}
+.amountbox input:focus{border:none;}
+.catchips{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:10px;}
+.catchips span{padding:7px 12px;border-radius:999px;background:#f2fafb;font-size:13px;cursor:pointer;border:1.5px solid transparent;color:#4a747c;}
+.catchips span.sel{background:#0e8fa8;color:#fff;font-weight:700;}
+.itemchips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;}
+.itemchips span{padding:5px 10px;border-radius:999px;background:#fff;border:1px solid #d5e8ea;font-size:12px;color:#6a959d;cursor:pointer;}
+.todaybar{background:linear-gradient(135deg,#e3f5f6,#e8fbf4);border-radius:14px;padding:12px 14px;font-size:13.5px;font-weight:600;color:#2c6a74;margin-bottom:12px;display:flex;justify-content:space-between;}
+/* 明细 */
+.expitem{display:flex;align-items:center;gap:10px;padding:10px 2px;border-bottom:1px dashed #dcecee;}
+.expitem .em{font-size:21px;width:30px;text-align:center;}
+.expitem .info{flex:1;min-width:0;}
+.expitem .nm{font-size:14.5px;font-weight:700;}
+.expitem .sub{font-size:11.5px;color:#93b5ba;margin-top:2px;}
+.expitem .amt{text-align:right;}
+.expitem .amt .a{font-size:15px;font-weight:800;color:#16454e;white-space:nowrap;}
+.expitem .amt .c{font-size:11px;color:#93b5ba;white-space:nowrap;}
+.expitem .del{color:#c4dadd;border:none;background:none;font-size:15px;cursor:pointer;padding:4px 6px;}
+.daygroup{margin-bottom:6px;}
+.dayhead{display:flex;justify-content:space-between;align-items:baseline;padding:10px 2px 4px;}
+.dayhead .dt{font-size:13.5px;font-weight:800;color:#2c6a74;}
+.dayhead .tt{font-size:12px;color:#93b5ba;font-weight:600;}
+/* 统计 */
+.statgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px;}
+.stat{background:#fff;border-radius:14px;padding:12px;text-align:center;box-shadow:0 2px 8px rgba(60,140,150,.10);}
+.stat .v{font-size:20px;font-weight:800;color:#0e8fa8;}
+.stat .l{font-size:11px;color:#93b5ba;margin-top:3px;}
+.budgettrack{height:14px;background:#e4f2f3;border-radius:99px;overflow:hidden;margin:8px 0 4px;}
+.budgetfill{height:100%;border-radius:99px;background:linear-gradient(90deg,#2ec4b6,#0e8fa8);transition:width .4s;}
+.budgetfill.warn{background:linear-gradient(90deg,#f5a623,#f57c00);}
+.budgetfill.over{background:linear-gradient(90deg,#f5576c,#d63a52);}
+.donutwrap{display:flex;align-items:center;gap:16px;}
+.donut{width:130px;height:130px;flex-shrink:0;}
+.legend{flex:1;min-width:0;}
+.legend .li{display:flex;align-items:center;gap:7px;font-size:12.5px;padding:4px 0;}
+.legend .dot{width:10px;height:10px;border-radius:3px;flex-shrink:0;}
+.legend .ln{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.legend .lv{color:#6a959d;white-space:nowrap;}
+.bars{display:flex;align-items:flex-end;gap:5px;height:130px;padding:6px 2px 0;overflow-x:auto;}
+.bars .bcol{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:26px;}
+.bars .bar{width:75%;max-width:34px;background:linear-gradient(180deg,#2ec4b6,#0e8fa8);border-radius:6px 6px 3px 3px;min-height:3px;position:relative;}
+.bars .bar .bv{position:absolute;top:-17px;left:50%;transform:translateX(-50%);font-size:9.5px;color:#5b8a92;white-space:nowrap;}
+.bars .bl{font-size:10px;color:#5b8a92;margin-top:5px;white-space:nowrap;}
+.bars .bcol.todayc .bar{background:linear-gradient(180deg,#ff9d6e,#f57c00);}
+.bars .bcol.todayc .bl{color:#f57c00;font-weight:800;}
+.topitem{display:flex;justify-content:space-between;align-items:center;padding:9px 2px;border-bottom:1px dashed #dcecee;font-size:13.5px;}
+.xbar{margin-bottom:9px;}
+.xbar .xl{display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px;}
+.xbar .track{height:10px;background:#e9f4f5;border-radius:99px;overflow:hidden;}
+.xbar .fill{height:100%;border-radius:99px;}
+.plabel{font-size:12px;color:#93b5ba;align-self:center;}
+/* 设置 */
+.setrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 2px;border-bottom:1px dashed #dcecee;}
+.setrow label{font-size:14px;font-weight:600;}
+.setrow input,.setrow select{width:110px;text-align:center;}
+.rategrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
+.ratecell{background:#f2fafb;border-radius:12px;padding:8px;text-align:center;}
+.ratecell .rc{font-size:12px;font-weight:700;color:#2c6a74;margin-bottom:4px;}
+.ratecell input{text-align:center;font-size:13px;padding:6px 4px;}
+.toast{position:fixed;top:18px;left:50%;transform:translateX(-50%);background:rgba(20,60,68,.92);color:#fff;padding:10px 20px;border-radius:999px;font-size:13.5px;z-index:99;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap;}
+.toast.show{opacity:1;}
+</style>
+</head>
+<body class="home">
+<header>
+  <h1 id="appTitle">🧳 旅行账单</h1>
+  <span id="syncStatus">加载中…</span>
+  <div><span id="tripPill"></span> <button id="backBtn" style="display:none;" onclick="goHome()">‹ 全部旅行</button></div>
+</header>
+
+<!-- ========== 首页：旅行列表 ========== -->
+<div class="tabpage active" id="page-home">
+  <div id="tripList"></div>
+  <div class="card">
+    <h3>➕ 新建一次旅行</h3>
+    <div class="emojipick" id="tripEmojiPick"></div>
+    <input id="newDest" placeholder="目的地，如：马来西亚 · 西马9天8晚" style="margin-bottom:8px;">
+    <div class="row" style="margin-bottom:8px;">
+      <input type="date" id="newStart">
+      <span class="muted">至</span>
+      <input type="date" id="newEnd">
+    </div>
+    <div class="row" style="margin-bottom:12px;">
+      <select id="newCur"></select>
+      <input type="number" id="newBudget" min="0" step="100" placeholder="预算¥(可空)">
+    </div>
+    <button class="btn" onclick="createTrip()">创建并开始记账</button>
+  </div>
+  <div class="card">
+    <h3>💱 汇率设置（1 单位外币 = ? 人民币）</h3>
+    <div class="rategrid" id="rateGrid"></div>
+    <div style="margin-top:12px;"><button class="btn small" onclick="saveRates()">保存汇率</button></div>
+    <div class="muted" style="margin-top:8px;">所有旅行的统计都按这里的人民币汇率折算。</div>
+  </div>
+</div>
+
+<!-- ========== Tab1 记账 ========== -->
+<div class="tabpage" id="page-add">
+  <div class="todaybar" id="todayBar"></div>
+  <div class="card">
+    <h3>✏️ 记一笔</h3>
+    <div class="amountbox">
+      <select id="curSel" onchange="curCur=this.value"></select>
+      <input type="number" id="inAmount" inputmode="decimal" step="0.01" min="0" placeholder="0.00">
+    </div>
+    <div class="catchips" id="catChips"></div>
+    <input id="inItem" placeholder="项目，如：午餐 / 打车" style="margin-bottom:4px;">
+    <div class="itemchips" id="itemChips"></div>
+    <div class="row" style="margin-bottom:10px;">
+      <span class="muted" style="white-space:nowrap;">日期</span>
+      <input type="date" id="inDate">
+      <input id="inNote" placeholder="备注（可空）">
+    </div>
+    <div class="catchips" id="payerChips" style="margin-bottom:12px;"></div>
+    <button class="btn" onclick="addExpense()">💾 保存这一笔</button>
+  </div>
+  <div class="card">
+    <h3>📋 今日明细</h3>
+    <div id="todayList"></div>
+  </div>
+</div>
+
+<!-- ========== Tab2 明细 ========== -->
+<div class="tabpage" id="page-list">
+  <div id="allList"></div>
+</div>
+
+<!-- ========== Tab3 统计 ========== -->
+<div class="tabpage" id="page-stats">
+  <div class="statgrid" id="statCards"></div>
+  <div class="card" id="budgetCard"></div>
+  <div class="card">
+    <h3>🍩 分类占比（折人民币）</h3>
+    <div class="donutwrap">
+      <svg class="donut" id="donutSvg" viewBox="0 0 42 42"></svg>
+      <div class="legend" id="donutLegend"></div>
+    </div>
+  </div>
+  <div class="card" id="payerCard"></div>
+  <div class="card" id="curCard"></div>
+  <div class="card" id="dailyCard"></div>
+  <div class="card" id="cumCard"></div>
+  <div class="card" id="topCard"></div>
+</div>
+
+<!-- ========== Tab4 行程设置 ========== -->
+<div class="tabpage" id="page-settings">
+  <div class="card">
+    <h3>✈️ 本趟行程</h3>
+    <div class="setrow"><label>目的地</label><input id="cfgDest" style="width:160px;"></div>
+    <div class="setrow"><label>开始日期</label><input type="date" id="cfgStart" style="width:150px;"></div>
+    <div class="setrow"><label>结束日期</label><input type="date" id="cfgEnd" style="width:150px;"></div>
+    <div class="setrow"><label>主要币种</label><select id="cfgMainCur" style="width:110px;"></select></div>
+    <div class="setrow" style="border:none;"><label>预算（人民币）</label><input type="number" id="cfgBudget" min="0" step="100"></div>
+    <div style="margin-top:12px;"><button class="btn small" onclick="saveTripCfg()">保存修改</button></div>
+  </div>
+  <div class="card">
+    <h3>💾 本趟数据导出</h3>
+    <div class="row">
+      <button class="btn ghost small" style="flex:1;" onclick="exportJSON()">导出 JSON</button>
+      <button class="btn ghost small" style="flex:1;" onclick="exportCSV()">导出 CSV（Excel）</button>
+    </div>
+    <div class="muted" style="margin-top:10px;">数据保存在 Supabase 数据库，本机浏览器也有缓存；断网可正常记账，恢复后自动同步。一家人的手机打开同一个网址即可共享账本。</div>
+  </div>
+  <div class="card">
+    <h3>⚠️ 危险操作</h3>
+    <button class="btn danger small" onclick="deleteTrip()">删除这趟旅行（含全部账单）</button>
+  </div>
+</div>
+
+<div class="tabbar" id="tabbar" style="display:none;">
+  <div class="tab active" data-tab="add" onclick="switchTab('add')"><span class="ico">✏️</span>记账</div>
+  <div class="tab" data-tab="list" onclick="switchTab('list')"><span class="ico">📋</span>明细</div>
+  <div class="tab" data-tab="stats" onclick="switchTab('stats')"><span class="ico">📊</span>统计</div>
+  <div class="tab" data-tab="settings" onclick="switchTab('settings')"><span class="ico">⚙️</span>行程</div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ==================== 配置 ==================== */
+const SB_URL='https://wvdydtwtgvtaraypqpzt.supabase.co';
+const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Ind2ZHlkdHd0Z3Z0YXJheXBxcHp0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM4NTcyODcsImV4cCI6MjA5OTQzMzI4N30.iC5X_LjemI3W05BdeF9gQm3DOHkkVqSg9QtKQyffAnw';
+const SB_TABLE='punch_data';
+const SB_ID='malaysia_expense_v1';
+const LS_KEY='malaysia_expense_v1';
+const VER='v2.1';
+
+const CURS=[
+  {k:'CNY',sym:'¥',name:'人民币'},
+  {k:'MYR',sym:'RM',name:'马币'},
+  {k:'HKD',sym:'HK$',name:'港币'},
+  {k:'USD',sym:'$',name:'美元'},
+  {k:'SGD',sym:'S$',name:'新币'},
+  {k:'JPY',sym:'JP¥',name:'日元'},
+  {k:'EUR',sym:'€',name:'欧元'},
+  {k:'GBP',sym:'£',name:'英镑'},
+  {k:'THB',sym:'฿',name:'泰铢'},
+  {k:'KRW',sym:'₩',name:'韩元'},
+  {k:'AUD',sym:'A$',name:'澳元'},
+  {k:'TWD',sym:'NT$',name:'台币'}
+];
+const DEFAULT_RATES={CNY:1,MYR:1.55,HKD:0.92,USD:7.2,SGD:5.4,JPY:0.048,EUR:7.9,GBP:9.2,THB:0.21,KRW:0.0053,AUD:4.7,TWD:0.23};
+
+const CATS=[
+  {k:'餐饮',e:'🍜',c:'#f97316'},
+  {k:'交通',e:'🚗',c:'#3b82f6'},
+  {k:'住宿',e:'🏨',c:'#8b5cf6'},
+  {k:'门票',e:'🎫',c:'#ec4899'},
+  {k:'购物',e:'🛍',c:'#f43f5e'},
+  {k:'娱乐',e:'🎡',c:'#eab308'},
+  {k:'其他',e:'🧾',c:'#64748b'}
+];
+const PRESET={
+  '餐饮':['早餐','午餐','晚餐','海鲜大餐','小吃','饮料','水果','夜宵'],
+  '交通':['打车','机票','船票','租车','油费','停车费','过路费','大巴','地铁'],
+  '住宿':['酒店','民宿','度假村','加床'],
+  '门票':['门票','缆车','跳岛游','浮潜套餐','演出','一日游'],
+  '购物':['伴手礼','免税店','超市','特产'],
+  '娱乐':['SPA按摩','水上项目','游乐场','酒吧'],
+  '其他':['小费','电话卡','保险','药品','洗衣']
+};
+const PAYERS=[
+  {k:'爸爸',e:'👨',c:'#3b82f6'},
+  {k:'妈妈',e:'👩',c:'#f43f5e'},
+  {k:'爷爷',e:'👴',c:'#10b981'}
+];
+const TRIP_EMOJIS=['🏝️','🏙️','🏔️','🎡','🗺️','🚗','✈️','🌏','🏰','🎿','🏖️','⛺'];
+
+/* ==================== 状态 ==================== */
+let D=null;
+let _booted=false,_syncTimer=null,_syncOk=false;
+let view='home';          // home | trip
+let curTripId=null;
+let curTab='add';
+let curCat='餐饮',curCur='MYR',curPayer='爸爸';
+let pickedTripEmoji='🏝️';
+
+/* ==================== 工具 ==================== */
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6);}
+function dstr(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function todayStr(){return dstr(new Date());}
+function parseD(s){const p=s.split('-');return new Date(+p[0],+p[1]-1,+p[2]);}
+function diffDays(a,b){return Math.round((parseD(b)-parseD(a))/86400000);}
+function addDays(s,n){const d=parseD(s);d.setDate(d.getDate()+n);return dstr(d);}
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function cstr(v){
+  if(v===null||typeof v!=='object')return JSON.stringify(v);
+  if(Array.isArray(v))return '['+v.map(cstr).join(',')+']';
+  return '{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+cstr(v[k])).join(',')+'}';
+}
+function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2200);}
+function fmt(n){return n.toLocaleString('zh-CN',{minimumFractionDigits:0,maximumFractionDigits:2});}
+function catOf(k){return CATS.find(c=>c.k===k)||CATS[CATS.length-1];}
+function curMeta(k){return CURS.find(c=>c.k===k)||CURS[0];}
+function rateOf(k){const r=D.cfg.rates[k];return (typeof r==='number'&&r>0)?r:1;}
+function cnyOf(e){return e.amount*rateOf(e.currency);}
+function T(){return D.trips.find(t=>t.id===curTripId)||null;}
+
+function defaultData(){
+  return {version:2,trips:[],cfg:{rates:Object.assign({},DEFAULT_RATES),lastPayer:'爸爸'}};
+}
+// v1（单趟马来账单）→ v2（多旅行）
+function migrateV1(old){
+  const d=defaultData();
+  if(old.cfg&&old.cfg.lastPayer)d.cfg.lastPayer=old.cfg.lastPayer;
+  if(old.cfg&&typeof old.cfg.rate==='number')d.cfg.rates.MYR=old.cfg.rate;
+  d.trips.push({
+    id:'t_malaysia2026',
+    dest:'马来西亚 · 西马9天8晚',
+    emoji:'🏝️',
+    start:'2026-08-07',
+    end:'2026-08-15',
+    mainCur:'MYR',
+    budget:(old.cfg&&old.cfg.budget)||12000,
+    expenses:old.expenses||[]
+  });
+  return d;
+}
+
+/* ==================== Supabase 同步（沿袭打卡系统验证过的模式） ==================== */
+function sbHeaders(){return {'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json'};}
+function showSync(msg){const el=document.getElementById('syncStatus');if(el){el.textContent=msg;el.style.opacity='1';setTimeout(()=>{el.style.opacity='0.6';},2000);}}
+
+// 数据丰富度评分：支出笔数*100+旅行数。同步冲突时"多的一方赢"，空状态永远盖不掉有数据的一方
+function dScore(d){try{let n=0;const ts=(d&&d.trips)||[];for(let i=0;i<ts.length;i++){const e=ts[i].expenses;if(e&&e.length)n+=e.length;}return n*100+ts.length;}catch(e){return 0}}
+function serverSync(){
+  if(!_booted||!D) return;   // 启动完成前禁止上行，防占位空数据覆盖云端
+  if(_syncTimer) clearTimeout(_syncTimer);
+  _syncTimer=setTimeout(()=>{
+    _syncTimer=null;   // 触发后立即复位，否则 healSync 的 in-flight 守卫会永久卡住
+    fetch(SB_URL+'/rest/v1/'+SB_TABLE,{
+      method:'POST',
+      headers:Object.assign(sbHeaders(),{'Prefer':'resolution=merge-duplicates'}),
+      body:JSON.stringify({id:SB_ID,data:D,updated_at:new Date().toISOString()})
+    }).then(r=>{
+      if(r.ok){_syncOk=true;showSync('✅ 已同步');}
+      else{_syncOk=false;showSync('⚠️ 同步失败');}
+    }).catch(()=>{_syncOk=false;showSync('⚠️ 离线模式');});
+  },400);
+}
+
+async function loadFromServer(){
+  try{
+    const r=await fetch(SB_URL+'/rest/v1/'+SB_TABLE+'?id=eq.'+SB_ID+'&select=data',{headers:sbHeaders()});
+    if(!r.ok) return null;
+    const rows=await r.json();
+    if(rows&&rows[0]&&rows[0].data) return rows[0].data;
+  }catch(e){}
+  return null;
+}
+
+function saveLocal(){try{localStorage.setItem(LS_KEY,JSON.stringify(D));}catch(e){}}
+function loadLocal(){try{const s=localStorage.getItem(LS_KEY);if(s){const d=JSON.parse(s);if(d&&(d.version===1||d.version===2))return d;}}catch(e){}return null;}
+function normalize(d){return d&&d.version===1?migrateV1(d):d;}
+function commit(){saveLocal();renderAll();serverSync();}
+
+/* ==================== 视图切换 ==================== */
+function openTrip(id){
+  curTripId=id;
+  const t=T();
+  if(!t)return;
+  curCur=t.mainCur||'MYR';
+  view='trip';
+  document.body.classList.remove('home');
+  document.getElementById('tabbar').style.display='flex';
+  document.getElementById('backBtn').style.display='inline-block';
+  document.getElementById('appTitle').textContent=t.emoji+' '+t.dest;
+  document.getElementById('curSel').value=curCur;
+  document.getElementById('page-home').classList.remove('active');
+  switchTab('add');
+}
+function goHome(){
+  view='home';curTripId=null;
+  document.body.classList.add('home');
+  document.getElementById('tabbar').style.display='none';
+  document.getElementById('backBtn').style.display='none';
+  document.getElementById('appTitle').textContent='🧳 旅行账单';
+  document.querySelectorAll('.tabpage').forEach(p=>p.classList.remove('active'));
+  document.getElementById('page-home').classList.add('active');
+  renderAll();
+}
+
+/* ==================== 首页操作 ==================== */
+function renderTripEmojiPick(){
+  document.getElementById('tripEmojiPick').innerHTML=TRIP_EMOJIS.map(e=>
+    '<span class="'+(e===pickedTripEmoji?'sel':'')+'" onclick="pickedTripEmoji=\''+e+'\';renderTripEmojiPick();">'+e+'</span>').join('');
+}
+function createTrip(){
+  const dest=document.getElementById('newDest').value.trim();
+  const start=document.getElementById('newStart').value||todayStr();
+  const end=document.getElementById('newEnd').value||start;
+  const mainCur=document.getElementById('newCur').value;
+  const budget=parseFloat(document.getElementById('newBudget').value);
+  if(!dest){toast('先填目的地哦');return;}
+  if(end<start){toast('结束日期不能早于开始日期');return;}
+  const t={id:'t_'+uid(),dest:dest,emoji:pickedTripEmoji,start:start,end:end,mainCur:mainCur,budget:isNaN(budget)?0:Math.round(budget),expenses:[]};
+  D.trips.push(t);
+  document.getElementById('newDest').value='';document.getElementById('newBudget').value='';
+  toast('已创建：'+dest);
+  saveLocal();serverSync();
+  openTrip(t.id);
+}
+function deleteTrip(){
+  const t=T();
+  if(!t)return;
+  if(!confirm('删除「'+t.dest+'」和它的全部 '+t.expenses.length+' 笔账单？此操作不可恢复。'))return;
+  D.trips=D.trips.filter(x=>x.id!==t.id);
+  toast('已删除');
+  commit();
+  goHome();
+}
+
+/* ==================== 记账操作 ==================== */
+function setCat(k){
+  curCat=k;
+  renderCatChips();renderItemChips();
+  const input=document.getElementById('inItem');
+  if(!input.value)input.placeholder='项目，如：'+PRESET[k][0];
+}
+function renderCatChips(){
+  document.getElementById('catChips').innerHTML=CATS.map(c=>
+    '<span class="'+(c.k===curCat?'sel':'')+'" onclick="setCat(\''+c.k+'\')">'+c.e+' '+c.k+'</span>').join('');
+}
+function renderItemChips(){
+  document.getElementById('itemChips').innerHTML=(PRESET[curCat]||[]).map(p=>
+    '<span onclick="document.getElementById(\'inItem\').value=\''+p+'\'">'+p+'</span>').join('');
+}
+function setPayer(k){
+  curPayer=k;
+  if(D){D.cfg.lastPayer=k;saveLocal();}
+  renderPayerChips();
+}
+function renderPayerChips(){
+  document.getElementById('payerChips').innerHTML='<span class="plabel">谁付的</span>'+PAYERS.map(p=>
+    '<span style="'+(p.k===curPayer?'background:'+p.c+';color:#fff;font-weight:700;':'')+'" onclick="setPayer(\''+p.k+'\')">'+p.e+' '+p.k+'</span>').join('');
+}
+function addExpense(){
+  const t=T();if(!t)return;
+  const amt=parseFloat(document.getElementById('inAmount').value);
+  let item=document.getElementById('inItem').value.trim();
+  const date=document.getElementById('inDate').value||todayStr();
+  const note=document.getElementById('inNote').value.trim();
+  curCur=document.getElementById('curSel').value;
+  if(isNaN(amt)||amt<=0){toast('先填金额哦');return;}
+  if(!item)item=curCat;
+  t.expenses.push({id:uid(),date:date,item:item,amount:Math.round(amt*100)/100,currency:curCur,cat:curCat,payer:curPayer,note:note});
+  document.getElementById('inAmount').value='';
+  document.getElementById('inItem').value='';
+  document.getElementById('inNote').value='';
+  toast('✅ 已记：'+item+' '+curMeta(curCur).sym+fmt(amt));
+  commit();
+}
+function delExpense(id){
+  const t=T();if(!t)return;
+  const e=t.expenses.find(x=>x.id===id);
+  if(!e)return;
+  if(!confirm('删除「'+e.item+'」这笔？'))return;
+  t.expenses=t.expenses.filter(x=>x.id!==id);
+  commit();
+}
+
+/* ==================== 统计计算 ==================== */
+function totalCNY(list){let s=0;for(const e of list)s+=cnyOf(e);return s;}
+function tripTotal(t){return totalCNY(t.expenses);}
+function dayCNY(t,ds){return totalCNY(t.expenses.filter(e=>e.date===ds));}
+function catAgg(t){
+  const agg={};
+  for(const e of t.expenses){const v=cnyOf(e);agg[e.cat]=(agg[e.cat]||0)+v;}
+  return CATS.map(c=>({k:c.k,e:c.e,c:c.c,v:agg[c.k]||0})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v);
+}
+
+/* ==================== 渲染：首页 ==================== */
+function renderHome(){
+  const list=document.getElementById('tripList');
+  if(!D.trips.length){
+    list.innerHTML='<div class="card"><div class="muted" style="text-align:center;padding:8px;">还没有旅行记录，在下方创建第一趟吧 ✈️</div></div>';
+  }else{
+    const sorted=D.trips.slice().sort((a,b)=>a.start<b.start?1:-1);
+    list.innerHTML=sorted.map(t=>{
+      const tot=tripTotal(t);
+      const days=t.end>=t.start?diffDays(t.start,t.end)+1:1;
+      return '<div class="tripcard" onclick="openTrip(\''+t.id+'\')">'+
+        '<span class="te">'+t.emoji+'</span>'+
+        '<div class="ti"><div class="td">'+esc(t.dest)+'</div>'+
+        '<div class="ts">'+t.start.slice(5).replace('-','/')+' ~ '+t.end.slice(5).replace('-','/')+' · '+days+'天 · '+curMeta(t.mainCur).name+'</div></div>'+
+        '<div class="ta"><div class="v">¥'+fmt(Math.round(tot))+'</div><div class="n">'+t.expenses.length+' 笔</div></div>'+
+        '<span class="go">›</span></div>';
+    }).join('');
+  }
+  // 头部总览
+  const all=D.trips.reduce((s,t)=>s+tripTotal(t),0);
+  const cnt=D.trips.reduce((s,t)=>s+t.expenses.length,0);
+  document.getElementById('tripPill').textContent='🌍 '+D.trips.length+' 趟旅行 · '+cnt+' 笔 · 累计 ¥'+fmt(Math.round(all));
+  // 汇率表
+  document.getElementById('rateGrid').innerHTML=CURS.filter(c=>c.k!=='CNY').map(c=>
+    '<div class="ratecell"><div class="rc">'+c.sym+' '+c.name+'</div><input type="number" step="0.0001" min="0" id="rate_'+c.k+'" value="'+rateOf(c.k)+'"></div>').join('');
+}
+function saveRates(){
+  for(const c of CURS){
+    if(c.k==='CNY')continue;
+    const v=parseFloat(document.getElementById('rate_'+c.k).value);
+    if(!isNaN(v)&&v>0)D.cfg.rates[c.k]=Math.round(v*100000)/100000;
+  }
+  toast('汇率已保存');
+  commit();
+}
+
+/* ==================== 渲染：记账页 ==================== */
+const WD=['周日','周一','周二','周三','周四','周五','周六'];
+function renderAdd(){
+  const t=T();if(!t)return;
+  const td=todayStr();
+  const list=t.expenses.filter(e=>e.date===td).slice().reverse();
+  document.getElementById('todayBar').innerHTML=
+    '<span>📅 '+td.slice(5).replace('-','/')+' '+WD[parseD(td).getDay()]+'</span>'+
+    '<span>今日已花 ¥'+fmt(Math.round(dayCNY(t,td)))+'（'+list.length+' 笔）</span>';
+  document.getElementById('todayList').innerHTML=list.length?list.map(e=>expHtml(e)).join(''):'<div class="muted">今天还没记账，花一笔记一笔～</div>';
+}
+function expHtml(e){
+  const c=catOf(e.cat);
+  const m=curMeta(e.currency);
+  const amtStr=m.sym+fmt(e.amount);
+  const cnyStr=e.currency!=='CNY'?'≈¥'+fmt(Math.round(cnyOf(e))):'';
+  return '<div class="expitem"><span class="em">'+c.e+'</span>'+
+    '<div class="info"><div class="nm">'+esc(e.item)+'</div>'+
+    '<div class="sub">'+e.cat+(e.payer?' · '+esc(e.payer):'')+(e.note?' · '+esc(e.note):'')+(e.date!==todayStr()?' · '+e.date.slice(5).replace('-','/'):'')+'</div></div>'+
+    '<div class="amt"><div class="a">'+amtStr+'</div>'+(cnyStr?'<div class="c">'+cnyStr+'</div>':'')+'</div>'+
+    '<button class="del" onclick="delExpense(\''+e.id+'\')">✕</button></div>';
+}
+
+/* ==================== 渲染：明细页 ==================== */
+function renderList(){
+  const t=T();if(!t)return;
+  if(!t.expenses.length){document.getElementById('allList').innerHTML='<div class="card"><div class="muted">还没有任何记录</div></div>';return;}
+  const days={};
+  for(const e of t.expenses){if(!days[e.date])days[e.date]=[];days[e.date].push(e);}
+  const sorted=Object.keys(days).sort().reverse();
+  document.getElementById('allList').innerHTML=sorted.map(ds=>{
+    const list=days[ds].slice().reverse();
+    return '<div class="card daygroup"><div class="dayhead"><span class="dt">'+ds.slice(5).replace('-','/')+' '+WD[parseD(ds).getDay()]+'</span>'+
+      '<span class="tt">小计 ¥'+fmt(Math.round(dayCNY(t,ds)))+'</span></div>'+
+      list.map(e=>expHtml(e)).join('')+'</div>';
+  }).join('');
+}
+
+/* ==================== 渲染：统计页 ==================== */
+function renderStats(){
+  const t=T();if(!t)return;
+  const td=todayStr();
+  const tot=tripTotal(t);
+  const n=t.expenses.length;
+  const tripDays=Math.max(1,diffDays(t.start,t.end)+1);
+  const elapsed=Math.max(1,Math.min(diffDays(t.start,td)+1,tripDays));
+  const perDay=tot/elapsed;
+  document.getElementById('statCards').innerHTML=
+    '<div class="stat"><div class="v">¥'+fmt(Math.round(tot))+'</div><div class="l">总支出（折人民币）</div></div>'+
+    '<div class="stat"><div class="v">¥'+fmt(Math.round(perDay))+'</div><div class="l">日均支出（'+elapsed+' 天）</div></div>'+
+    '<div class="stat"><div class="v">'+n+'</div><div class="l">总笔数</div></div>'+
+    '<div class="stat"><div class="v">'+PAYERS.filter(p=>t.expenses.some(e=>e.payer===p.k)).length+'</div><div class="l">付款人数</div></div>';
+  // 预算
+  const b=t.budget||0;
+  let bh='<h3>🎯 预算进度</h3>';
+  if(b>0){
+    const pct=tot/b*100;
+    const cls=pct>100?'over':(pct>70?'warn':'');
+    bh+='<div class="budgettrack"><div class="budgetfill '+cls+'" style="width:'+Math.min(100,pct).toFixed(1)+'%;"></div></div>'+
+      '<div class="muted">已用 ¥'+fmt(Math.round(tot))+' / 预算 ¥'+fmt(b)+'（'+pct.toFixed(0)+'%）'+(pct>100?' · ⚠️ 已超支 ¥'+fmt(Math.round(tot-b)):' · 剩余 ¥'+fmt(Math.round(b-tot)))+'</div>';
+  }else{
+    bh+='<div class="muted">在「行程」里填预算后，这里显示进度条</div>';
+  }
+  document.getElementById('budgetCard').innerHTML=bh;
+  // 甜甜圈
+  const agg=catAgg(t);
+  let donutHtml='',legendHtml='';
+  if(agg.length){
+    let offset=25;
+    donutHtml='<circle cx="21" cy="21" r="15.9155" fill="none" stroke="#eef5f6" stroke-width="7"></circle>';
+    for(const a of agg){
+      const pct=a.v/tot*100;
+      donutHtml+='<circle cx="21" cy="21" r="15.9155" fill="none" stroke="'+a.c+'" stroke-width="7" stroke-dasharray="'+pct.toFixed(2)+' '+(100-pct).toFixed(2)+'" stroke-dashoffset="'+offset.toFixed(2)+'"></circle>';
+      offset-=pct;
+      legendHtml+='<div class="li"><span class="dot" style="background:'+a.c+';"></span><span class="ln">'+a.e+' '+a.k+'</span><span class="lv">¥'+fmt(Math.round(a.v))+' · '+pct.toFixed(0)+'%</span></div>';
+    }
+    donutHtml+='<text x="21" y="20" text-anchor="middle" font-size="6.5" font-weight="800" fill="#16454e">¥'+fmt(Math.round(tot))+'</text><text x="21" y="26.5" text-anchor="middle" font-size="3.2" fill="#93b5ba">总支出</text>';
+  }else{
+    donutHtml='<circle cx="21" cy="21" r="15.9155" fill="none" stroke="#eef5f6" stroke-width="7"></circle>';
+    legendHtml='<div class="muted">还没有数据</div>';
+  }
+  document.getElementById('donutSvg').innerHTML=donutHtml;
+  document.getElementById('donutLegend').innerHTML=legendHtml;
+  // 付款人统计
+  const pagg={},pcnt={};
+  let pNone=0,pNoneCnt=0;
+  for(const e of t.expenses){
+    const v=cnyOf(e);
+    if(e.payer){pagg[e.payer]=(pagg[e.payer]||0)+v;pcnt[e.payer]=(pcnt[e.payer]||0)+1;}
+    else{pNone+=v;pNoneCnt++;}
+  }
+  const plist=PAYERS.map(p=>({k:p.k,e:p.e,c:p.c,v:pagg[p.k]||0,cnt:pcnt[p.k]||0}));
+  if(pNone>0)plist.push({k:'未标注',e:'❔',c:'#94a3b8',v:pNone,cnt:pNoneCnt});
+  const pshow=plist.filter(x=>x.v>0).sort((a,b)=>b.v-a.v);
+  const pmax=pshow.length?pshow[0].v:1;
+  document.getElementById('payerCard').innerHTML='<h3>👤 按付款人统计（折人民币）</h3>'+
+    (pshow.length?pshow.map(x=>
+      '<div class="xbar"><div class="xl"><span>'+x.e+' '+x.k+'</span><span class="muted">¥'+fmt(Math.round(x.v))+' · '+x.cnt+' 笔 · '+(tot>0?(x.v/tot*100).toFixed(0):0)+'%</span></div>'+
+      '<div class="track"><div class="fill" style="width:'+Math.max(4,Math.round(x.v/pmax*100))+'%;background:'+x.c+';"></div></div></div>'
+    ).join(''):'<div class="muted">还没有数据</div>');
+  // 币种分布
+  const cagg={};
+  for(const e of t.expenses){cagg[e.currency]=(cagg[e.currency]||0)+e.amount;}
+  const csheet=Object.keys(cagg).map(k=>({k:k,v:cagg[k]})).sort((a,b)=>b.v*rateOf(b.k)-a.v*rateOf(a.k));
+  document.getElementById('curCard').innerHTML='<h3>💱 币种分布（原始金额）</h3>'+
+    (csheet.length?csheet.map(x=>{
+      const m=curMeta(x.k);
+      return '<div class="topitem"><span>'+m.sym+' '+m.name+'</span><b>'+m.sym+fmt(Math.round(x.v*100)/100)+' <span class="muted">≈¥'+fmt(Math.round(x.v*rateOf(x.k)))+'</span></b></div>';
+    }).join(''):'<div class="muted">还没有数据</div>');
+  // 每日柱状
+  let ds0=t.start,ds1=t.end;
+  if(!ds0||!ds1||ds1<ds0){
+    const dset=t.expenses.map(e=>e.date).sort();
+    ds0=dset[0]||td;ds1=dset[dset.length-1]||td;
+  }
+  if(diffDays(ds0,ds1)>31)ds1=addDays(ds0,31);
+  const days=[];let max=1;
+  for(let ds=ds0;ds<=ds1;ds=addDays(ds,1)){
+    const v=Math.round(dayCNY(t,ds));days.push({ds:ds,v:v});if(v>max)max=v;
+  }
+  document.getElementById('dailyCard').innerHTML='<h3>📊 每日花费（折人民币）</h3>'+
+    '<div class="bars">'+days.map(d=>{
+      const h=Math.max(3,Math.round(d.v/max*95));
+      return '<div class="bcol'+(d.ds===td?' todayc':'')+'"><div class="bar" style="height:'+h+'px;">'+(d.v?'<span class="bv">'+fmt(d.v)+'</span>':'')+'</div><div class="bl">'+d.ds.slice(5).replace('-','/')+'</div></div>';
+    }).join('')+'</div>';
+  // 累计曲线
+  let cum=0;const pts=[];const W=320,H=90,pad=8;
+  const upto=td<ds1?td:ds1;
+  for(const d of days){
+    cum+=d.v;
+    if(d.ds<=upto)pts.push({ds:d.ds,v:cum});
+  }
+  let cumHtml='<h3>📈 累计花费曲线</h3>';
+  if(pts.length&&cum>0){
+    const step=(W-pad*2)/Math.max(1,diffDays(ds0,ds1));
+    const coords=pts.map(p=>{
+      const x=pad+diffDays(ds0,p.ds)*step;
+      const y=H-pad-(p.v/cum)*(H-pad*2-14);
+      return {x:x,y:y,p:p};
+    });
+    const line=coords.map(c=>c.x.toFixed(1)+','+c.y.toFixed(1)).join(' ');
+    cumHtml+='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;display:block;">'+
+      '<polygon points="'+pad+','+(H-pad)+' '+line+' '+(pad+diffDays(ds0,coords[coords.length-1].ds)*step).toFixed(1)+','+(H-pad)+'" fill="rgba(46,196,182,.15)"></polygon>'+
+      '<polyline points="'+line+'" fill="none" stroke="#0e8fa8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></polyline>'+
+      coords.map(c=>'<circle cx="'+c.x.toFixed(1)+'" cy="'+c.y.toFixed(1)+'" r="2.6" fill="#2ec4b6"></circle>').join('')+
+      '<text x="'+coords[coords.length-1].x.toFixed(1)+'" y="'+(coords[coords.length-1].y-6).toFixed(1)+'" text-anchor="end" font-size="9" font-weight="800" fill="#0e8fa8">¥'+fmt(Math.round(cum))+'</text>'+
+      '</svg>';
+  }else{
+    cumHtml+='<div class="muted">记几笔后这里出现曲线</div>';
+  }
+  document.getElementById('cumCard').innerHTML=cumHtml;
+  // 最大单笔 TOP5
+  const top=t.expenses.slice().sort((a,b)=>cnyOf(b)-cnyOf(a)).slice(0,5);
+  document.getElementById('topCard').innerHTML='<h3>🏆 最大单笔 TOP5</h3>'+
+    (top.length?top.map((e,i)=>{
+      const c=catOf(e.cat);
+      return '<div class="topitem"><span>'+['🥇','🥈','🥉','4.','5.'][i]+' '+c.e+' '+esc(e.item)+' <span class="muted">'+e.date.slice(5).replace('-','/')+'</span></span><b>¥'+fmt(Math.round(cnyOf(e)))+'</b></div>';
+    }).join(''):'<div class="muted">暂无记录</div>');
+}
+
+/* ==================== 渲染：行程设置 ==================== */
+function renderSettings(){
+  const t=T();if(!t)return;
+  document.getElementById('cfgDest').value=t.dest;
+  document.getElementById('cfgStart').value=t.start;
+  document.getElementById('cfgEnd').value=t.end;
+  document.getElementById('cfgMainCur').value=t.mainCur||'MYR';
+  document.getElementById('cfgBudget').value=t.budget||'';
+}
+function saveTripCfg(){
+  const t=T();if(!t)return;
+  const dest=document.getElementById('cfgDest').value.trim();
+  const s=document.getElementById('cfgStart').value;
+  const e2=document.getElementById('cfgEnd').value;
+  const b=parseFloat(document.getElementById('cfgBudget').value);
+  if(!dest){toast('目的地不能为空');return;}
+  if(s&&e2&&e2<s){toast('结束日期不能早于开始日期');return;}
+  t.dest=dest;t.start=s||t.start;t.end=e2||t.end;
+  t.mainCur=document.getElementById('cfgMainCur').value;
+  t.budget=isNaN(b)||b<0?0:Math.round(b);
+  document.getElementById('appTitle').textContent=t.emoji+' '+t.dest;
+  toast('已保存');
+  commit();
+}
+function exportJSON(){
+  const t=T();if(!t)return;
+  const blob=new Blob([JSON.stringify(t,null,2)],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='trip_'+t.dest.replace(/[\\/:*?"<>| ]+/g,'_')+'_'+todayStr()+'.json';
+  a.click();
+}
+function exportCSV(){
+  const t=T();if(!t)return;
+  let csv='﻿日期,分类,项目,付款人,币种,金额,折人民币,备注\n';
+  const sorted=t.expenses.slice().sort((a,b)=>a.date<b.date?-1:1);
+  for(const e of sorted){
+    csv+=e.date+','+e.cat+','+String(e.item).replace(/,/g,'，')+','+(e.payer||'')+','+e.currency+','+e.amount+','+Math.round(cnyOf(e)*100)/100+','+String(e.note||'').replace(/,/g,'，')+'\n';
+  }
+  csv+='合计,,,,,,'+Math.round(tripTotal(t))+',\n';
+  const blob=new Blob([csv],{type:'text/csv'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='trip_'+t.dest.replace(/[\\/:*?"<>| ]+/g,'_')+'_'+todayStr()+'.csv';
+  a.click();
+}
+
+/* ==================== 框架 ==================== */
+function renderAll(){
+  if(view==='home'){renderHome();return;}
+  renderTripPill();
+  if(curTab==='add')renderAdd();
+  else if(curTab==='list')renderList();
+  else if(curTab==='stats')renderStats();
+  else renderSettings();
+}
+function renderTripPill(){
+  const t=T();if(!t)return;
+  const td=todayStr();
+  let label;
+  if(td<t.start)label='🧳 倒计时 '+diffDays(td,t.start)+' 天出发';
+  else if(td>t.end)label='🏠 行程已结束';
+  else label=t.emoji+' 旅行第 '+(diffDays(t.start,td)+1)+' 天 / 共 '+(diffDays(t.start,t.end)+1)+' 天';
+  document.getElementById('tripPill').textContent=label;
+}
+function switchTab(tab){
+  curTab=tab;
+  document.querySelectorAll('.tabbar .tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
+  document.querySelectorAll('.tabpage').forEach(p=>p.classList.remove('active'));
+  document.getElementById('page-'+tab).classList.add('active');
+  renderAll();
+}
+
+/* ==================== 启动 ==================== */
+function fillCurSelects(){
+  const opts=CURS.map(c=>'<option value="'+c.k+'">'+c.sym+' '+c.k+'</option>').join('');
+  document.getElementById('curSel').innerHTML=opts;
+  document.getElementById('newCur').innerHTML=CURS.map(c=>'<option value="'+c.k+'"'+(c.k==='MYR'?' selected':'')+'>'+c.sym+' '+c.name+'</option>').join('');
+  document.getElementById('cfgMainCur').innerHTML=opts;
+}
+async function initApp(){
+  document.getElementById('inDate').value=todayStr();
+  document.getElementById('newStart').value=todayStr();
+  document.getElementById('newEnd').value=addDays(todayStr(),4);
+  fillCurSelects();
+  renderCatChips();renderItemChips();renderPayerChips();renderTripEmojiPick();
+  const sd0=await loadFromServer();
+  _booted=true;   // 云端数据已取回（或确认无数据），此后才允许上行同步
+  const ld=loadLocal();
+  let src=null,pushUp=false;
+  if(sd0){
+    const sd=normalize(sd0);
+    const ln=ld?normalize(ld):null;
+    if(ln&&dScore(ln)>dScore(sd)){src=ln;pushUp=true;_syncOk=true;showSync('🛡️ 本地数据较新，已恢复云端');}
+    else{src=sd;pushUp=(sd0.version===1);_syncOk=true;showSync(sd0.version===1?'🔄 已升级多旅行版':'✅ 已从云端加载');}
+  }
+  else if(ld){src=normalize(ld);pushUp=true;showSync('⚠️ 离线模式');}
+  else{src=defaultData();pushUp=true;showSync('🌱 新的开始');}
+  D=src;
+  curPayer=(D.cfg&&D.cfg.lastPayer)||curPayer;
+  renderPayerChips();
+  renderAll();
+  if(pushUp)serverSync();   // 本地比云端新（或云端无行/刚迁移）时把数据补上去；云端较新时不再回写
+}
+// 云端探测/自愈：拉到云端数据则对齐；云端确无数据则把本地推上去；连不上则保持离线
+async function healSync(){
+  if(!_booted||!D||_syncTimer)return;
+  try{
+    const r=await fetch(SB_URL+'/rest/v1/'+SB_TABLE+'?id=eq.'+SB_ID+'&select=data',{headers:sbHeaders()});
+    if(!r.ok)return;
+    const rows=await r.json();
+    if(rows&&rows[0]&&rows[0].data){
+      const nd=normalize(rows[0].data);
+      const wasOff=!_syncOk;
+      if(dScore(nd)<dScore(D)){serverSync();showSync('🛡️ 本地数据较新，已恢复云端');_syncOk=true;}  // 云端变少（被清空/旧行）：拒绝本地降级，反向把云端补回来
+      else if(cstr(nd)!==cstr(D)){D=nd;saveLocal();renderAll();showSync('🔄 已更新');_syncOk=true;}
+      else{if(wasOff)showSync('✅ 已连接');_syncOk=true;}
+    }else{
+      serverSync(); // 云端无此行，本地才是最新，推上去
+    }
+  }catch(e){}
+}
+// 切回页面时拉取云端最新（多设备同步）
+document.addEventListener('visibilitychange',async()=>{
+  if(document.visibilityState!=='visible')return;
+  healSync();
+});
+// 离线状态下每60秒自动探测重连
+setInterval(()=>{if(!_syncOk)healSync();},60000);
+initApp();
+</script>
+</body>
+</html>

@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<!--
+  数独乐园 · 儿童数独（4×4 / 9×9 双模式）
+  - 4×4 迷你数独（2×2 宫）：入门，一局 2~3 分钟；9×9 标准数独（3×3 宫）：进阶
+  - 即时反馈：填对 +1⭐ 并有鼓励语；填错只提示不扣分（ADHD 友好）
+  - 数字 / 水果两种皮肤；简单 / 挑战两档难度（差异=空格数量）
+  - 💡提示：自动填一个格（不得星）；星星总数存在本机 localStorage
+  - 所有题目保证唯一解（回溯计数校验）；纯单文件，无网络请求，离线可玩
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>数独乐园</title>
+<style>
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Comic Sans MS','Chalkboard SE',sans-serif; background:linear-gradient(160deg,#FFF7E6,#E8F4FD 55%,#F3E8FF); min-height:100vh; display:flex; justify-content:center; }
+  .wrap { width:100%; max-width:420px; padding:18px 14px 40px; user-select:none; }
+
+  header { text-align:center; }
+  header h1 { font-size:25px; margin:0; color:#3A3A3A; }
+  header .rule { font-size:12px; color:#999; margin-top:5px; line-height:1.6; }
+
+  .toolbar { display:flex; gap:8px; justify-content:center; align-items:center; margin:12px 0 6px; flex-wrap:wrap; }
+  .seg { display:flex; background:#fff; border-radius:12px; padding:3px; box-shadow:0 1px 4px rgba(0,0,0,.08); }
+  .seg button { border:none; background:none; padding:7px 12px; font-size:13px; border-radius:9px; cursor:pointer; color:#777; font-family:inherit; touch-action:manipulation; }
+  .seg button.on { background:#4C8BF5; color:#fff; font-weight:700; }
+  .tool-btn { border:none; background:#fff; border-radius:12px; padding:8px 12px; font-size:13px; color:#777; cursor:pointer; box-shadow:0 1px 4px rgba(0,0,0,.08); font-family:inherit; touch-action:manipulation; }
+
+  .starbar { text-align:center; font-size:14px; color:#B26A00; margin:6px 0 10px; min-height:22px; font-weight:700; }
+  .starbar .msg { color:#2E7D32; }
+
+  .board { display:grid; background:#fff; border:3px solid #5B6B7F; border-radius:14px; overflow:hidden; box-shadow:0 4px 14px rgba(31,78,121,.13); }
+  .cell { display:flex; align-items:center; justify-content:center; font-size:clamp(24px,8vw,36px); cursor:pointer; background:#fff; transition:background .15s; touch-action:manipulation; aspect-ratio:1/1; }
+  .board.n9 { border-width:2.5px; }
+  .board.n9 .cell { font-size:clamp(13px,4.4vw,21px); }
+  @supports not (aspect-ratio:1/1) { .cell { height:21vw; max-height:88px; } .board.n9 .cell { height:9.5vw; max-height:42px; } }
+  .cell.given { background:#EDF3FE; color:#1F4E79; font-weight:800; cursor:default; }
+  .cell.user { color:#2E7D32; font-weight:800; }
+  .cell.hinted { color:#9A6AAE; font-weight:800; }
+  .cell.peer { background:#F4F8FF; }
+  .cell.same { background:#DEEBFF; }
+  .cell.sel { background:#BBD7FF !important; }
+  .cell.okflash { animation:okf .5s; }
+  @keyframes okf { 0%{ background:#A5D6A7; } 100%{ background:#fff; } }
+  .cell.shake { animation:shk .4s; }
+  @keyframes shk { 0%,100%{transform:translateX(0);} 20%{transform:translateX(-5px);} 40%{transform:translateX(5px);} 60%{transform:translateX(-4px);} 80%{transform:translateX(4px);} }
+
+  .palette { display:grid; grid-template-columns:repeat(5,1fr); gap:10px; margin:16px 0 12px; }
+  .palette.n9 { gap:7px; }
+  .pal-btn { background:#fff; border:none; border-radius:14px; font-size:clamp(22px,7vw,30px); font-weight:800; color:#4C8BF5; cursor:pointer; box-shadow:0 2px 6px rgba(0,0,0,.1); touch-action:manipulation; font-family:inherit; aspect-ratio:1/1; }
+  .palette.n9 .pal-btn { font-size:clamp(16px,5vw,24px); border-radius:11px; }
+  @supports not (aspect-ratio:1/1) { .pal-btn { height:15vw; max-height:64px; } }
+  .pal-btn:active { transform:scale(.92); }
+  .pal-btn.erase { font-size:clamp(15px,4.5vw,19px); color:#C62828; }
+  .palette.n9 .pal-btn.erase { font-size:clamp(12px,3.4vw,15px); }
+
+  .actions { display:flex; gap:10px; }
+  .act { flex:1; border:none; border-radius:14px; padding:13px; font-size:15px; font-weight:700; cursor:pointer; font-family:inherit; touch-action:manipulation; box-shadow:0 2px 6px rgba(0,0,0,.1); }
+  .act:active { transform:scale(.97); }
+  .act.hint { background:#FFF3D6; color:#B26A00; }
+  .act.new { background:#4C8BF5; color:#fff; }
+  .timer { text-align:center; font-size:12px; color:#AAA; margin-top:10px; }
+
+  .mask { position:fixed; inset:0; background:rgba(0,0,0,.45); display:none; align-items:center; justify-content:center; z-index:50; }
+  .mask.show { display:flex; }
+  .win-card { background:#fff; border-radius:20px; padding:28px 24px; text-align:center; width:min(84vw,330px); animation:pop .35s; }
+  @keyframes pop { 0%{transform:scale(.7); opacity:0;} 100%{transform:scale(1); opacity:1;} }
+  .win-card .big { font-size:52px; }
+  .win-card h2 { margin:8px 0 4px; color:#333; }
+  .win-card .stats { font-size:14px; color:#777; line-height:2; margin-bottom:14px; }
+  .win-card .stats b { color:#B26A00; }
+
+  #toast { position:fixed; left:50%; bottom:64px; transform:translateX(-50%); background:rgba(0,0,0,.78); color:#fff; font-size:13px; padding:10px 18px; border-radius:20px; opacity:0; transition:opacity .25s; pointer-events:none; z-index:99; white-space:nowrap; max-width:88vw; }
+  #toast.show { opacity:1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🧩 数独乐园</h1>
+    <div class="rule" id="ruleText"></div>
+  </header>
+
+  <div class="toolbar">
+    <div class="seg" id="sizeSeg">
+      <button data-s="4">🐣 4×4</button>
+      <button data-s="9">🦖 9×9</button>
+    </div>
+    <div class="seg" id="diffSeg">
+      <button data-d="easy">😊 简单</button>
+      <button data-d="hard">💪 挑战</button>
+    </div>
+    <button class="tool-btn" id="skinBtn">🔢 数字</button>
+    <button class="tool-btn" id="soundBtn">🔊</button>
+  </div>
+
+  <div class="starbar" id="starbar">⭐ <span id="starTotal">0</span></div>
+
+  <div class="board" id="board"></div>
+
+  <div class="palette" id="palette"></div>
+
+  <div class="actions">
+    <button class="act hint" id="btnHint">💡 提示一下</button>
+    <button class="act new" id="btnNew">🔄 新一局</button>
+  </div>
+  <div class="timer" id="timer"></div>
+</div>
+
+<div class="mask" id="winMask">
+  <div class="win-card">
+    <div class="big">🎉</div>
+    <h2>全部填对啦！</h2>
+    <div class="stats" id="winStats"></div>
+    <button class="act new" onclick="newGame()">再来一局</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+'use strict';
+/* ================== 纯逻辑（N=棋盘尺寸，K=宫边长） ================== */
+function boxSize(N){ return N === 9 ? 3 : 2; }
+
+function shuffled(arr){
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--){
+    const j = Math.floor(Math.random() * (i + 1));
+    const t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+  return a;
+}
+
+function rangeArr(n){
+  const a = [];
+  for (let i = 0; i < n; i++) a.push(i);
+  return a;
+}
+
+/* 生成完整合法解：基础模板 + 数字重标号 + 带/栈内行列洗牌 + 转置
+   模板公式 (r*K + floor(r/K) + c) % N，对 4×4 与 9×9 均合法 */
+function genSolution(N){
+  const K = boxSize(N);
+  const map = shuffled(rangeArr(N).map(function(i){ return i + 1; }));
+  let g = [];
+  for (let r = 0; r < N; r++){
+    const row = [];
+    for (let c = 0; c < N; c++) row.push(map[(r * K + Math.floor(r / K) + c) % N]);
+    g.push(row);
+  }
+  const rows = [];
+  shuffled(rangeArr(K)).forEach(function(b){
+    shuffled(rangeArr(K)).forEach(function(r){ rows.push(b * K + r); });
+  });
+  g = rows.map(function(r){ return g[r]; });
+  const cols = [];
+  shuffled(rangeArr(K)).forEach(function(s){
+    shuffled(rangeArr(K)).forEach(function(c){ cols.push(s * K + c); });
+  });
+  g = g.map(function(row){ return cols.map(function(c){ return row[c]; }); });
+  if (Math.random() < 0.5) g = g[0].map(function(_, c){ return g.map(function(row){ return row[c]; }); });
+  return g;
+}
+
+function candidates(g, r, c, N){
+  const K = boxSize(N);
+  const used = {};
+  for (let i = 0; i < N; i++){ used[g[r][i]] = 1; used[g[i][c]] = 1; }
+  const br = Math.floor(r / K) * K, bc = Math.floor(c / K) * K;
+  for (let i = 0; i < K; i++) for (let j = 0; j < K; j++) used[g[br + i][bc + j]] = 1;
+  const res = [];
+  for (let v = 1; v <= N; v++) if (!used[v]) res.push(v);
+  return res;
+}
+
+/* 数解个数（MRV 启发式回溯，数到 limit 就停，用于唯一性校验） */
+function countSolutions(grid, limit, N){
+  let count = 0;
+  function bt(){
+    if (count >= limit) return;
+    let br = -1, bc = -1, best = null;
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++){
+      if (grid[r][c] === 0){
+        const cand = candidates(grid, r, c, N);
+        if (cand.length === 0) return;
+        if (!best || cand.length < best.length){ br = r; bc = c; best = cand; }
+      }
+    }
+    if (best === null){ count++; return; }
+    for (let k = 0; k < best.length; k++){
+      grid[br][bc] = best[k];
+      bt();
+      grid[br][bc] = 0;
+      if (count >= limit) return;
+    }
+  }
+  bt();
+  return count;
+}
+
+/* 从完整解挖空，保证唯一解；blanks=目标空格数（个别格可能因唯一性约束挖不满） */
+function genPuzzle(sol, blanks, N){
+  const g = sol.map(function(r){ return r.slice(); });
+  const cells = shuffled(rangeArr(N * N));
+  let removed = 0;
+  for (let x = 0; x < cells.length; x++){
+    if (removed >= blanks) break;
+    const idx = cells[x];
+    const r = Math.floor(idx / N), c = idx % N;
+    const bak = g[r][c];
+    g[r][c] = 0;
+    const copy = g.map(function(row){ return row.slice(); });
+    if (countSolutions(copy, 2, N) !== 1){ g[r][c] = bak; } else { removed++; }
+  }
+  return g;
+}
+
+/* v 放入 (r,c) 是否与行/列/宫已有数字冲突（不含自身） */
+function hasConflict(g, r, c, v, N){
+  const K = boxSize(N);
+  for (let i = 0; i < N; i++){
+    if (i !== c && g[r][i] === v) return true;
+    if (i !== r && g[i][c] === v) return true;
+  }
+  const br = Math.floor(r / K) * K, bc = Math.floor(c / K) * K;
+  for (let i = 0; i < K; i++) for (let j = 0; j < K; j++){
+    if ((br + i !== r || bc + j !== c) && g[br + i][bc + j] === v) return true;
+  }
+  return false;
+}
+
+/* 判定一步填写：ok=与答案一致；conflict=违反规则；wrong=暂未冲突但不是答案 */
+function classifyMove(grid, sol, r, c, v, N){
+  if (hasConflict(grid, r, c, v, N)) return { ok: false, reason: 'conflict' };
+  if (sol[r][c] !== v) return { ok: false, reason: 'wrong' };
+  return { ok: true };
+}
+
+function findHint(grid, N){
+  const empty = [];
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (grid[r][c] === 0) empty.push([r, c]);
+  return empty.length ? empty[Math.floor(Math.random() * empty.length)] : null;
+}
+
+function isFull(grid, N){
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (grid[r][c] === 0) return false;
+  return true;
+}
+
+/* ================== 游戏状态与界面 ================== */
+var FRUITS = ['🍎','🍐','🍊','🍇','🍓','🍑','🍉','🍒','🥝'];
+var PRAISE = ['太棒了！','厉害！','好眼力！','Bingo！','继续加油！','你真棒！','太聪明啦！'];
+var store = (typeof localStorage !== 'undefined') ? localStorage : { getItem: function(){ return null; }, setItem: function(){} };
+
+var N = 4, K = 2;
+var solution = [], grid = [], given = [], hintedCells = {};
+var sel = -1, finished = false, gameStars = 0, startTime = 0, timerInt = null;
+var size = store.getItem('sudoku_size_v1') === '9' ? '9' : '4';
+var difficulty = store.getItem('sudoku_diff_v1') || 'easy';
+var skin = store.getItem('sudoku_skin_v1') || 'num';
+var soundOn = store.getItem('sudoku_sound_v1') !== 'off';
+var totalStars = +(store.getItem('sudoku_stars_v1') || 0);
+
+function el(id){ return document.getElementById(id); }
+function disp(v){ return skin === 'num' ? String(v) : FRUITS[v - 1]; }
+function blanksTarget(){
+  if (N === 9) return difficulty === 'hard' ? 38 : 30;
+  return difficulty === 'hard' ? 10 : 8;
+}
+function bonusStars(){
+  if (N === 9) return difficulty === 'hard' ? 8 : 5;
+  return difficulty === 'hard' ? 5 : 3;
+}
+
+var AC = null;
+function beep(freq, dur, type, delay){
+  if (!soundOn) return;
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.type = type || 'sine'; o.frequency.value = freq;
+    o.connect(g); g.connect(AC.destination);
+    const t = AC.currentTime + (delay || 0);
+    g.gain.setValueAtTime(0.14, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.start(t); o.stop(t + dur);
+  } catch(e){}
+}
+function sndOk(){ beep(880, .1); beep(1318, .14, 'sine', .08); }
+function sndBad(){ beep(170, .18, 'square'); }
+function sndWin(){ [523,659,784,1047].forEach(function(f, i){ beep(f, .18, 'sine', i * .13); }); }
+
+var toastT = null;
+function toast(msg){
+  const t = el('toast');
+  if (!t) return;
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastT);
+  toastT = setTimeout(function(){ t.classList.remove('show'); }, 1800);
+}
+
+function renderStars(msg){
+  const sb = el('starbar');
+  if (!sb) return;
+  sb.innerHTML = '⭐ ' + totalStars + (msg ? ' <span class="msg">' + msg + '</span>' : '');
+}
+
+function renderBoard(){
+  const board = el('board');
+  if (!board) return;
+  board.className = 'board' + (N === 9 ? ' n9' : '');
+  board.style.gridTemplateColumns = 'repeat(' + N + ',1fr)';
+  board.innerHTML = '';
+  for (let idx = 0; idx < N * N; idx++){
+    const r = Math.floor(idx / N), c = idx % N;
+    const d = document.createElement('div');
+    d.className = 'cell';
+    d.style.borderRight = (c === N - 1) ? 'none' : (c % K === K - 1 ? '2.5px solid #5B6B7F' : '1px solid #E3E5E8');
+    d.style.borderBottom = (r === N - 1) ? 'none' : (r % K === K - 1 ? '2.5px solid #5B6B7F' : '1px solid #E3E5E8');
+    const v = grid[r][c];
+    if (given[r][c]) d.classList.add('given');
+    else if (v && hintedCells[idx]) d.classList.add('hinted');
+    else if (v) d.classList.add('user');
+    if (v) d.textContent = disp(v);
+    if (sel >= 0){
+      const sr = Math.floor(sel / N), sc = sel % N;
+      if (idx === sel) d.classList.add('sel');
+      else if (r === sr || c === sc || (Math.floor(r / K) === Math.floor(sr / K) && Math.floor(c / K) === Math.floor(sc / K))) d.classList.add('peer');
+      if (v && v === grid[sr][sc] && idx !== sel) d.classList.add('same');
+    }
+    (function(i){ d.onclick = function(){ onCell(i); }; })(idx);
+    board.appendChild(d);
+  }
+}
+
+function renderPalette(){
+  const pal = el('palette');
+  if (!pal) return;
+  pal.className = 'palette' + (N === 9 ? ' n9' : '');
+  pal.innerHTML = '';
+  for (let v = 1; v <= N; v++){
+    const b = document.createElement('button');
+    b.className = 'pal-btn';
+    b.textContent = disp(v);
+    (function(val){ b.onclick = function(){ onPlace(val); }; })(v);
+    pal.appendChild(b);
+  }
+  const er = document.createElement('button');
+  er.className = 'pal-btn erase';
+  er.textContent = '✏️ 擦掉';
+  er.onclick = onErase;
+  pal.appendChild(er);
+}
+
+function renderToolbar(){
+  const rt = el('ruleText');
+  if (rt) rt.textContent = N === 9
+    ? '每一行、每一列、每个粗线宫里，都要有 1 到 9，不能重复哦！'
+    : '每一行、每一列、每个粗线宫里，都要有 1、2、3、4，不能重复哦！';
+  const sizeSeg = el('sizeSeg');
+  if (sizeSeg){
+    const btns = sizeSeg.querySelectorAll('button');
+    for (let i = 0; i < btns.length; i++){
+      const b = btns[i];
+      b.classList.toggle('on', b.getAttribute('data-s') === size);
+      b.onclick = function(){
+        const ns = b.getAttribute('data-s');
+        if (ns !== size){
+          size = ns;
+          store.setItem('sudoku_size_v1', ns);
+          newGame();
+        }
+      };
+    }
+  }
+  const seg = el('diffSeg');
+  if (seg){
+    const btns = seg.querySelectorAll('button');
+    for (let i = 0; i < btns.length; i++){
+      const b = btns[i];
+      b.classList.toggle('on', b.getAttribute('data-d') === difficulty);
+      b.onclick = function(){
+        const nd = b.getAttribute('data-d');
+        if (nd !== difficulty){
+          difficulty = nd;
+          store.setItem('sudoku_diff_v1', nd);
+          newGame();
+        }
+      };
+    }
+  }
+  const skinBtn = el('skinBtn');
+  if (skinBtn){
+    skinBtn.textContent = skin === 'num' ? '🔢 数字' : '🍎 水果';
+    skinBtn.onclick = function(){
+      skin = skin === 'num' ? 'fruit' : 'num';
+      store.setItem('sudoku_skin_v1', skin);
+      renderToolbar(); renderBoard(); renderPalette();
+    };
+  }
+  const soundBtn = el('soundBtn');
+  if (soundBtn){
+    soundBtn.textContent = soundOn ? '🔊' : '🔇';
+    soundBtn.onclick = function(){
+      soundOn = !soundOn;
+      store.setItem('sudoku_sound_v1', soundOn ? 'on' : 'off');
+      renderToolbar();
+    };
+  }
+}
+
+function renderAll(){
+  renderToolbar();
+  renderStars();
+  renderBoard();
+  renderPalette();
+}
+
+function onCell(idx){
+  if (finished) return;
+  sel = idx;
+  renderBoard();
+}
+
+function cellEl(idx){
+  const board = el('board');
+  return board ? board.children[idx] : null;
+}
+
+function flashOk(idx){
+  const d = cellEl(idx);
+  if (!d) return;
+  d.classList.add('okflash');
+  setTimeout(function(){ d.classList.remove('okflash'); }, 520);
+}
+
+function shake(idx){
+  const d = cellEl(idx);
+  if (!d) return;
+  d.classList.add('shake');
+  setTimeout(function(){ d.classList.remove('shake'); }, 420);
+}
+
+function onPlace(v){
+  if (finished || sel < 0){ if (sel < 0) toast('先点一个空格哦'); return; }
+  const r = Math.floor(sel / N), c = sel % N;
+  if (given[r][c]){ toast('这个格子是题目给的，不能改'); return; }
+  if (grid[r][c] !== 0){ toast('这个格子已经填好啦'); return; }
+  const res = classifyMove(grid, solution, r, c, v, N);
+  if (res.ok){
+    grid[r][c] = v;
+    gameStars++;
+    totalStars++;
+    store.setItem('sudoku_stars_v1', totalStars);
+    renderBoard();
+    flashOk(sel);
+    sndOk();
+    renderStars(PRAISE[Math.floor(Math.random() * PRAISE.length)]);
+    checkWin();
+  } else {
+    shake(sel);
+    sndBad();
+    if (res.reason === 'conflict') toast('这一行/列/宫里已经有 ' + disp(v) + ' 啦');
+    else toast('再想想～这个位置好像不是 ' + disp(v));
+  }
+}
+
+function onErase(){
+  if (finished || sel < 0) return;
+  const r = Math.floor(sel / N), c = sel % N;
+  if (given[r][c]){ toast('题目给的不能擦哦'); return; }
+  grid[r][c] = 0;
+  delete hintedCells[sel];
+  renderBoard();
+}
+
+function onHint(){
+  if (finished) return;
+  const spot = findHint(grid, N);
+  if (!spot) return;
+  const r = spot[0], c = spot[1];
+  grid[r][c] = solution[r][c];
+  hintedCells[r * N + c] = true;
+  sel = r * N + c;
+  renderBoard();
+  beep(660, .12);
+  toast('💡 帮你填了一个，继续加油');
+  checkWin();
+}
+
+function fmtTime(ms){
+  const s = Math.floor(ms / 1000);
+  return Math.floor(s / 60) + '分' + (s % 60) + '秒';
+}
+
+function checkWin(){
+  if (!isFull(grid, N)) return;
+  finished = true;
+  clearInterval(timerInt);
+  const bonus = bonusStars();
+  totalStars += bonus;
+  store.setItem('sudoku_stars_v1', totalStars);
+  sndWin();
+  renderStars();
+  const ws = el('winStats');
+  if (ws) ws.innerHTML = '用时 <b>' + fmtTime(Date.now() - startTime) + '</b><br>本局 +<b>' + (gameStars + bonus) + '</b> ⭐（含通关奖励 +' + bonus + '）<br>累计 ⭐ <b>' + totalStars + '</b>';
+  const wm = el('winMask');
+  if (wm) wm.classList.add('show');
+}
+
+function newGame(){
+  N = size === '9' ? 9 : 4;
+  K = boxSize(N);
+  solution = genSolution(N);
+  grid = genPuzzle(solution, blanksTarget(), N);
+  given = grid.map(function(row){ return row.map(function(v){ return v !== 0; }); });
+  hintedCells = {};
+  sel = -1;
+  finished = false;
+  gameStars = 0;
+  startTime = Date.now();
+  const wm = el('winMask');
+  if (wm) wm.classList.remove('show');
+  clearInterval(timerInt);
+  timerInt = setInterval(function(){
+    const t = el('timer');
+    if (t && !finished) t.textContent = '⏱ ' + fmtTime(Date.now() - startTime);
+  }, 1000);
+  const t = el('timer');
+  if (t) t.textContent = '';
+  renderAll();
+}
+
+function initGame(){
+  if (typeof document === 'undefined' || !document.getElementById || !document.getElementById('board')) return;
+  const bh = el('btnHint');
+  if (bh) bh.onclick = onHint;
+  const bn = el('btnNew');
+  if (bn) bn.onclick = newGame;
+  newGame();
+}
+
+initGame();
+</script>
+</body>
+</html>

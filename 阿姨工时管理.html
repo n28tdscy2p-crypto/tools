@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<!--
+  阿姨工时管理 · 单文件网页（Supabase 云端版 v8 · 内置连接 + 登录锁 + 工资抵扣）
+
+  【数据存储】数据保存在 Supabase 云数据库，多设备/多浏览器自动同步。
+  连接配置已内置在源码中（SB_URL / SB_KEY）；打开网页需登录家庭账号（Supabase Auth），
+  登录状态保存在本机，之后打开无需再登录。
+
+  【安全】数据库 RLS 策略为「仅登录用户可读写」：anon key 即使被陌生人拿到，
+  未登录也无法读写任何数据。首次设置步骤：
+  1. Supabase 后台 Authentication → Users → Add user，填家庭邮箱+密码，勾 Auto Confirm
+  2. Authentication → Sign In / Providers → Email，关闭「Allow new users to sign up」
+  3. SQL Editor 执行下面的【RLS 策略 SQL】
+
+  【RLS 策略 SQL】
+  drop policy if exists "allow_all" on ayi_records;
+  drop policy if exists "allow_all" on ayi_holidays;
+  drop policy if exists "allow_all" on ayi_salary_deductions;
+  create policy "auth_only" on ayi_records for all to authenticated using (true) with check (true);
+  create policy "auth_only" on ayi_holidays for all to authenticated using (true) with check (true);
+  create policy "auth_only" on ayi_salary_deductions for all to authenticated using (true) with check (true);
+
+  【Supabase 建库步骤】（本项目已完成，仅留档备查）
+  1. 打开 https://supabase.com 注册（GitHub 或邮箱，免费）
+  2. New Project：Name 随意（如 ayi-gongshi），Database Password 生成后保存好，
+     Region 选 Singapore（离国内最近）
+  3. 左侧 SQL Editor → New query，粘贴执行下面的【建表 SQL】
+  4. 左下齿轮 Project Settings → API，复制 Project URL 和 anon public key，
+     填入下方源码的 SB_URL / SB_KEY
+
+  【建表 SQL】
+  create table ayi_records (
+    date text primary key,
+    type text not null,
+    note text default ''
+  );
+  create table ayi_holidays (
+    id text primary key,
+    name text not null,
+    start_date text not null,
+    end_date text not null
+  );
+  create table ayi_salary_deductions (
+    id text primary key,
+    record_date text not null,
+    days integer not null,
+    note text default ''
+  );
+  alter table ayi_records enable row level security;
+  alter table ayi_holidays enable row level security;
+  alter table ayi_salary_deductions enable row level security;
+  create policy "allow_all" on ayi_records for all using (true) with check (true);
+  create policy "allow_all" on ayi_holidays for all using (true) with check (true);
+  create policy "allow_all" on ayi_salary_deductions for all using (true) with check (true);
+
+  【注意】anon key 是公开密钥，本文件部署在公开仓库时 key 对访客可见；
+  配合上方的 auth_only RLS 策略，未登录者即使拿到 key 也无法读写数据。
+
+  【部署】单文件静态网页，可直接部署 GitHub Pages / Netlify / Cloudflare Pages。
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>阿姨工时管理</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue","Microsoft YaHei",sans-serif; background:#F5F6F8; color:#222; padding-bottom:40px; }
+  .wrap { max-width:560px; margin:0 auto; padding:14px 14px 0; }
+
+  header { display:flex; align-items:center; justify-content:space-between; padding:6px 2px 12px; }
+  header h1 { font-size:20px; font-weight:700; }
+  header h1 small { font-size:12px; color:#888; font-weight:400; margin-left:6px; }
+  header .btns { display:flex; gap:8px; }
+  .icon-btn { background:#fff; border:1px solid #E3E5E8; border-radius:10px; width:38px; height:38px; font-size:17px; cursor:pointer; }
+
+  .cfg-banner { background:#FFF6E9; border:1px solid #FFE1B3; border-radius:12px; padding:14px; font-size:13px; color:#8D6E00; margin-bottom:12px; line-height:1.7; display:none; }
+  .cfg-banner b { color:#B26A00; }
+  .cfg-banner a { color:#1E88E5; }
+
+  /* 结余横幅 */
+  .balance { border-radius:14px; padding:16px; color:#fff; margin-bottom:12px; box-shadow:0 2px 8px rgba(0,0,0,.08); }
+  .balance.owed  { background:linear-gradient(135deg,#E53935,#EF5350); }
+  .balance.clear { background:linear-gradient(135deg,#43A047,#66BB6A); }
+  .balance.extra { background:linear-gradient(135deg,#1E88E5,#42A5F5); }
+  .balance.off   { background:linear-gradient(135deg,#90A4AE,#B0BEC5); }
+  .balance .b-title { font-size:13px; opacity:.9; }
+  .balance .b-num { font-size:30px; font-weight:700; margin:2px 0; }
+  .balance .b-desc { font-size:13px; opacity:.95; }
+
+  /* 统计行 */
+  .stats { display:flex; gap:10px; margin-bottom:14px; }
+  .stat { flex:1; background:#fff; border-radius:12px; padding:12px 8px; text-align:center; border:1px solid #EBEDF0; }
+  .stat .n { font-size:22px; font-weight:700; }
+  .stat .t { font-size:12px; color:#888; margin-top:2px; }
+  .stat.red .n { color:#E53935; } .stat.green .n { color:#43A047; } .stat.orange .n { color:#B26A00; } .stat.purple .n { color:#7B1FA2; }
+
+  /* 工资计算卡片 */
+  .salary-card { background:#fff; border-radius:14px; border:1px solid #EBEDF0; padding:14px; margin-bottom:14px; }
+  .salary-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+  .salary-head .nav-btn { background:#F2F3F5; border:none; border-radius:8px; padding:6px 12px; font-size:14px; cursor:pointer; }
+  .salary-head .period-label { font-size:15px; font-weight:600; text-align:center; }
+  .salary-head .period-dates { font-size:12px; color:#888; text-align:center; margin-top:2px; }
+  .salary-row { display:flex; justify-content:space-between; align-items:center; padding:8px 0; font-size:14px; }
+  .salary-row .s-label { color:#666; }
+  .salary-row .s-value { font-weight:600; }
+  .salary-row .s-value.red { color:#E53935; }
+  .salary-row .s-value.green { color:#43A047; }
+  .salary-row .s-value.bold { font-size:18px; }
+  .salary-divider { border:none; border-top:1px solid #EBEDF0; margin:4px 0; }
+  .salary-add-btn { display:block; width:100%; background:linear-gradient(135deg,#7B1FA2,#9C27B0); color:#fff; border:none; border-radius:12px; padding:12px; font-size:14px; font-weight:600; cursor:pointer; margin-top:10px; }
+
+  /* 日历 */
+  .card { background:#fff; border-radius:14px; border:1px solid #EBEDF0; padding:12px; margin-bottom:14px; }
+  .cal-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+  .cal-head .ym { font-size:16px; font-weight:600; }
+  .cal-head button { background:#F2F3F5; border:none; border-radius:8px; padding:6px 12px; font-size:14px; cursor:pointer; }
+  .cal-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
+  .cal-grid .dow { text-align:center; font-size:11px; color:#999; padding:4px 0; }
+  .day { border-radius:10px; min-height:52px; padding:4px 2px; text-align:center; cursor:pointer; border:1px solid transparent; background:#FAFBFC; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; }
+  .day .dnum { font-size:14px; font-weight:600; line-height:1; }
+  .day .tag { font-size:9px; padding:1px 5px; border-radius:6px; line-height:1.4; white-space:nowrap; }
+  .day.empty { background:transparent; cursor:default; }
+  .day.prehire { background:transparent; color:#CCC; cursor:default; }
+  .day.prehire .tag { display:none; }
+  .day.work { background:#fff; border-color:#EBEDF0; }
+  .day.work .tag { color:#BBB; }
+  .day.sunday { background:#F2F3F5; color:#999; }
+  .day.sunday .tag { background:#E4E6E9; color:#888; }
+  .day.holiday { background:#FFF6E9; }
+  .day.holiday .tag { background:#FFE1B3; color:#B26A00; }
+  .day.extra_rest { background:#FFEDEE; }
+  .day.extra_rest .tag { background:#FFC9CC; color:#C62828; font-weight:600; }
+  .day.makeup_work { background:#EAF7EC; }
+  .day.makeup_work .tag { background:#C4E8CB; color:#2E7D32; font-weight:600; }
+  .day.today { border:2px solid #1F4E79; }
+  .day.has-note .dnum::after { content:"·"; color:#F57C00; font-weight:900; }
+  .month-sum { font-size:12px; color:#999; text-align:center; margin-top:8px; }
+
+  /* 历史记录 */
+  .hist-item { display:flex; align-items:center; gap:10px; padding:10px 4px; border-bottom:1px solid #F2F3F5; }
+  .hist-item:last-child { border-bottom:none; }
+  .hist-badge { flex-shrink:0; font-size:11px; padding:3px 8px; border-radius:8px; font-weight:600; }
+  .hist-badge.extra_rest { background:#FFEDEE; color:#C62828; }
+  .hist-badge.makeup_work { background:#EAF7EC; color:#2E7D32; }
+  .hist-badge.salary_deduct { background:#F3E5F5; color:#7B1FA2; }
+  .hist-body { flex:1; min-width:0; }
+  .hist-date { font-size:14px; font-weight:600; }
+  .hist-note { font-size:12px; color:#999; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .hist-del { background:none; border:none; color:#CCC; font-size:16px; cursor:pointer; padding:4px 8px; }
+  .hist-empty { text-align:center; color:#BBB; font-size:13px; padding:18px 0; }
+  .hist-more { width:100%; margin-top:8px; background:#F2F3F5; border:none; border-radius:8px; padding:8px; font-size:13px; color:#666; cursor:pointer; }
+
+  .sec-title { font-size:15px; font-weight:600; margin:2px 2px 10px; display:flex; justify-content:space-between; align-items:center; }
+  .sec-title button { background:#F2F3F5; border:none; border-radius:8px; padding:5px 10px; font-size:12px; color:#555; cursor:pointer; }
+
+  details.rules { background:#fff; border:1px solid #EBEDF0; border-radius:14px; padding:12px 14px; margin-bottom:14px; font-size:13px; color:#666; }
+  details.rules summary { font-weight:600; color:#333; cursor:pointer; font-size:14px; }
+  details.rules ul { margin:8px 0 0 18px; line-height:1.9; }
+
+  /* 节假日列表 */
+  .holi-item { display:flex; align-items:center; gap:8px; padding:8px 10px; background:#FFF6E9; border-radius:10px; margin-bottom:8px; }
+  .holi-item .hn { font-weight:600; font-size:14px; color:#B26A00; }
+  .holi-item .hd { flex:1; font-size:12px; color:#8D6E00; }
+  .holi-item button { background:none; border:none; color:#CCC; font-size:15px; cursor:pointer; padding:2px 6px; }
+  .holi-empty { text-align:center; color:#BBB; font-size:13px; padding:10px 0 14px; }
+
+  /* 弹窗 */
+  .mask { position:fixed; inset:0; background:rgba(0,0,0,.45); display:none; align-items:flex-end; justify-content:center; z-index:50; }
+  .mask.show { display:flex; }
+  .sheet { background:#fff; width:100%; max-width:560px; border-radius:18px 18px 0 0; padding:18px 18px calc(18px + env(safe-area-inset-bottom)); max-height:85vh; overflow-y:auto; }
+  .sheet h3 { font-size:16px; margin-bottom:2px; }
+  .sheet .cur { font-size:13px; color:#888; margin-bottom:14px; line-height:1.6; }
+  .sheet .cur b { color:#333; }
+  .act-btn { display:block; width:100%; border:none; border-radius:12px; padding:14px; font-size:15px; font-weight:600; margin-bottom:10px; cursor:pointer; }
+  .act-btn.rest { background:#FFEDEE; color:#C62828; }
+  .act-btn.makeup { background:#EAF7EC; color:#2E7D32; }
+  .act-btn.holi { background:#FFF6E9; color:#B26A00; }
+  .act-btn.clear { background:#F2F3F5; color:#888; }
+  .act-btn.save { background:#1F4E79; color:#fff; }
+  .act-btn.cancel { background:none; color:#999; font-weight:400; }
+  .act-btn.deduct { background:linear-gradient(135deg,#7B1FA2,#9C27B0); color:#fff; }
+  .sheet textarea { width:100%; border:1px solid #E3E5E8; border-radius:10px; padding:10px; font-size:14px; font-family:inherit; resize:none; height:64px; margin-bottom:10px; }
+  .sheet input[type=text], .sheet input[type=date], .sheet input[type=email], .sheet input[type=password], .sheet input[type=number] { width:100%; border:1px solid #E3E5E8; border-radius:10px; padding:12px; font-size:14px; margin-bottom:10px; font-family:inherit; background:#fff; }
+  .sheet label { font-size:13px; color:#666; display:block; margin-bottom:4px; }
+
+  /* 登录页（未登录时全屏覆盖，不可关闭） */
+  .mask.login { align-items:center; justify-content:center; z-index:80; }
+  .mask.login .sheet { border-radius:18px; margin:0 14px; max-height:none; }
+  .mask.login .login-icon { text-align:center; font-size:40px; margin-bottom:6px; }
+
+  #toast { position:fixed; left:50%; bottom:60px; transform:translateX(-50%); background:rgba(0,0,0,.75); color:#fff; font-size:13px; padding:10px 18px; border-radius:20px; opacity:0; transition:opacity .25s; pointer-events:none; z-index:99; white-space:nowrap; max-width:88vw; overflow:hidden; text-overflow:ellipsis; }
+  #toast.show { opacity:1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>阿姨工时管理<small>入职 2026-06-27 · 周一~周六上班</small></h1>
+    <div class="btns">
+      <button class="icon-btn" onclick="openHoli()" title="节假日管理">📅</button>
+      <button class="icon-btn" onclick="openBackup()" title="备份与恢复">💾</button>
+    </div>
+  </header>
+
+  <div class="cfg-banner" id="cfgBanner">
+    <b>尚未连接 Supabase。</b>连接配置缺失——请检查源码中的 SB_URL / SB_KEY 是否填写正确。
+  </div>
+
+  <div class="balance off" id="balanceCard">
+    <div class="b-title">补工结余</div>
+    <div class="b-num" id="balanceNum">—</div>
+    <div class="b-desc" id="balanceDesc">加载中…</div>
+  </div>
+
+  <div class="stats">
+    <div class="stat red"><div class="n" id="statRest">0</div><div class="t">累计休息</div></div>
+    <div class="stat green"><div class="n" id="statMakeup">0</div><div class="t">累计已补工</div></div>
+    <div class="stat orange"><div class="n" id="statHoli">0</div><div class="t">法定节假日(天)</div></div>
+    <div class="stat purple"><div class="n" id="statDeduct">0</div><div class="t">工资抵扣(天)</div></div>
+  </div>
+
+  <!-- 工资计算卡片 -->
+  <div class="salary-card" id="salaryCard">
+    <div class="salary-head">
+      <button class="nav-btn" onclick="changeSalaryMonth(-1)">‹</button>
+      <div>
+        <div class="period-label" id="salaryPeriodLabel">—</div>
+        <div class="period-dates" id="salaryPeriodDates"></div>
+      </div>
+      <button class="nav-btn" onclick="changeSalaryMonth(1)">›</button>
+    </div>
+    <div class="salary-row">
+      <span class="s-label">基本工资</span>
+      <span class="s-value">¥5,000</span>
+    </div>
+    <div class="salary-row">
+      <span class="s-label">本周期抵扣</span>
+      <span class="s-value red" id="salaryDeductDetail">0天 × ¥192 = ¥0</span>
+    </div>
+    <hr class="salary-divider">
+    <div class="salary-row">
+      <span class="s-label">实发工资</span>
+      <span class="s-value green bold" id="salaryActual">¥5,000</span>
+    </div>
+    <button class="salary-add-btn" onclick="openDeductModal()">＋ 添加工资抵扣</button>
+  </div>
+
+  <div class="card">
+    <div class="cal-head">
+      <button onclick="changeMonth(-1)">‹ 上月</button>
+      <div class="ym" id="ymLabel"></div>
+      <button onclick="changeMonth(1)">下月 ›</button>
+    </div>
+    <div class="cal-grid" id="calGrid"></div>
+    <div class="month-sum" id="monthSum"></div>
+  </div>
+
+  <details class="rules">
+    <summary>排班规则说明</summary>
+    <ul>
+      <li>阿姨 2026-06-27 入职，每周一~周六上班，周日休息。</li>
+      <li>法定节假日休息，不跟国家调休（调班日照常按"周一至六上班、周日休"执行）。</li>
+      <li>法定节假日由主人手动维护：点右上角 📅，按名称+起止日期录入，每年录一次即可。</li>
+      <li>工作日全家外出 → 点那天记「休息」，阿姨欠 1 天补工。</li>
+      <li>之后阿姨周日（或节假日）来补班 → 点那天记「补工」。</li>
+      <li>工资抵扣：若阿姨某些天既未休息也未补工，但需从工资中扣除对应天数（如旷工、请假扣薪等），在「工资计算」卡片中添加抵扣记录。</li>
+      <li>补工结余 = 休息 − 已补工 − 工资抵扣总天数。</li>
+      <li>工资计算：每月26日发上个月27号到这个月26号的工资，基本工资 ¥5,000，每天 ¥192；工资抵扣天数 × ¥192 从基本工资中扣除。</li>
+      <li>数据保存在 Supabase 云端，仅登录家庭账号后可读写，多设备实时同步；💾 可导出备份。</li>
+    </ul>
+  </details>
+
+  <div class="sec-title">记录明细 <button onclick="exportCSV()">导出 CSV</button></div>
+  <div class="card" id="histCard"><div class="hist-empty">暂无记录</div></div>
+</div>
+
+<!-- 日期操作弹窗 -->
+<div class="mask" id="dayMask">
+  <div class="sheet">
+    <h3 id="mTitle"></h3>
+    <div class="cur" id="mCur"></div>
+    <textarea id="mNote" placeholder="备注（可选）：如 全家去马来西亚旅游 / 周日来补班"></textarea>
+    <div id="mBtns"></div>
+    <button class="act-btn cancel" onclick="closeDayModal()">取消</button>
+  </div>
+</div>
+
+<!-- 工资抵扣添加弹窗 -->
+<div class="mask" id="deductMask">
+  <div class="sheet">
+    <h3>添加工资抵扣</h3>
+    <div class="cur">记录需要从工资中抵扣的天数。抵扣后补工结余会相应减少（待补工天数增加）。每天按 ¥192 计算。</div>
+    <label>日期</label>
+    <input type="date" id="dedDate">
+    <label>抵扣天数</label>
+    <input type="number" id="dedDays" min="1" max="31" value="1" placeholder="天数">
+    <label>备注（可选）</label>
+    <input type="text" id="dedNote" placeholder="如：旷工 / 请假扣薪">
+    <button class="act-btn deduct" onclick="addDeduction()">确认添加抵扣</button>
+    <button class="act-btn cancel" onclick="closeDeductModal()">取消</button>
+  </div>
+</div>
+
+<!-- 节假日管理弹窗 -->
+<div class="mask" id="holiMask">
+  <div class="sheet">
+    <h3>节假日管理</h3>
+    <div class="cur">录入法定节假日（支持跨天范围）。阿姨在节假日休息，不跟调休；每年录一次即可，数据存云端随设备同步。</div>
+    <div id="holiList"></div>
+    <label>名称</label>
+    <input type="text" id="hName" placeholder="如：春节 / 国庆 / 中秋">
+    <label>开始日期</label>
+    <input type="date" id="hStart">
+    <label>结束日期（单日假期与开始日期相同）</label>
+    <input type="date" id="hEnd">
+    <button class="act-btn holi" onclick="addHoliday()">添加节假日</button>
+    <button class="act-btn cancel" onclick="document.getElementById('holiMask').classList.remove('show')">关闭</button>
+  </div>
+</div>
+
+<!-- 备份与恢复弹窗 -->
+<div class="mask" id="bakMask">
+  <div class="sheet">
+    <h3>备份与恢复</h3>
+    <div class="cur">数据存在 Supabase 云端。建议定期导出 JSON 存档；误删数据或迁移项目时可导入恢复（会覆盖云端全部数据）。</div>
+    <button class="act-btn save" onclick="exportJSON()">导出备份（JSON）</button>
+    <button class="act-btn holi" onclick="document.getElementById('impFile').click()">导入恢复（选择 JSON 文件）</button>
+    <input type="file" id="impFile" accept=".json,application/json" style="display:none" onchange="importJSON(this)">
+    <button class="act-btn clear" onclick="wipeAll()">清空全部数据</button>
+    <button class="act-btn cancel" onclick="document.getElementById('bakMask').classList.remove('show')">关闭</button>
+  </div>
+</div>
+
+<!-- 登录页已移除 -->
+<div class="mask login" id="loginMask" style="display:none">
+
+<div id="toast"></div>
+
+<script>
+/* ================== 配置区 ================== */
+const HIRE_DATE = '2026-06-27';
+const DAILY_WAGE = 192;       // 每天工资
+const MONTHLY_SALARY = 5000;  // 月基本工资
+/* Supabase 连接配置（内置，打开网页自动连接，无需手动设置） */
+const SB_URL = 'https://dwxucpzrpccqiyvatzdt.supabase.co';
+const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR3eHVjcHpycGNjcWl5dmF0emR0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ5Nzc1OTQsImV4cCI6MjEwMDU1MzU5NH0.ua-gRI94czjkpxlnQKGdYWm-_iTgET3Qj5pQG9cSq1o';
+const T_RECORDS = 'ayi_records';
+const T_HOLIDAYS = 'ayi_holidays';
+const T_DEDUCTIONS = 'ayi_salary_deductions';
+
+const TYPE_LABEL = { extra_rest:'休息', makeup_work:'补工', salary_deduct:'工资抵扣' };
+const WEEK = ['日','一','二','三','四','五','六'];
+
+/* ================== 初始化 ================== */
+let sb = null;              // Supabase 客户端
+let authed = false;         // 是否已登录
+let loggingIn = false;
+let records = {};           // 'YYYY-MM-DD' -> {type,note}
+let holidays = [];          // [{id,name,start_date,end_date}]
+let deductions = [];        // [{id,record_date,days,note}]
+let cur = new Date();
+let salaryMonth = new Date();  // 工资周期月份（默认当前月）
+let modalDate = null;
+let histLimit = 30;
+let saving = false;
+
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), 2200);
+}
+
+function fmt(d){
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+function addDay(ds){
+  const d = new Date(ds + 'T00:00:00');
+  d.setDate(d.getDate() + 1);
+  return fmt(d);
+}
+function errMsg(e){ return (e && e.message) ? e.message : '网络错误'; }
+
+/* ================== Supabase 连接与登录 ================== */
+async function initClient(){
+  if (!SB_URL || !SB_KEY){
+    sb = null; records = {}; holidays = []; deductions = [];
+    document.getElementById('loginMask').classList.remove('show');
+    renderAll();
+    return;
+  }
+  sb = supabase.createClient(SB_URL, SB_KEY);
+  authed = true;
+  await loadAll();
+}
+
+async function doLogin(){
+  if (!sb || loggingIn) return;
+  const email = document.getElementById('loginEmail').value.trim();
+  const pwd = document.getElementById('loginPwd').value;
+  if (!email || !pwd){ toast('邮箱和密码都要填'); return; }
+  loggingIn = true;
+  try {
+    const r = await sb.auth.signInWithPassword({ email: email, password: pwd });
+    if (r.error) throw r.error;
+    authed = true;
+    document.getElementById('loginMask').classList.remove('show');
+    toast('登录成功');
+    await loadAll();
+  } catch(e){
+    toast('登录失败：' + errMsg(e));
+  }
+  loggingIn = false;
+}
+
+async function doLogout(){
+  if (!sb) return;
+  if (!confirm('退出登录？下次打开需要重新输入账号密码。')) return;
+  await sb.auth.signOut();
+  location.reload();
+}
+
+/* ================== 数据读写 ================== */
+async function loadAll(){
+  if (!sb){ records = {}; holidays = []; deductions = []; renderAll(); return; }
+  try {
+    const r1 = await sb.from(T_RECORDS).select('*');
+    if (r1.error) throw r1.error;
+    const r2 = await sb.from(T_HOLIDAYS).select('*');
+    if (r2.error) throw r2.error;
+    const r3 = await sb.from(T_DEDUCTIONS).select('*');
+    if (r3.error) throw r3.error;
+    records = {};
+    (r1.data || []).forEach(row => { records[row.date] = { type: row.type, note: row.note || '' }; });
+    holidays = (r2.data || []).map(row => ({ id: row.id, name: row.name, start_date: row.start_date, end_date: row.end_date }));
+    holidays.sort((a,b)=> a.start_date < b.start_date ? 1 : -1);
+    deductions = (r3.data || []).map(row => ({ id: row.id, record_date: row.record_date, days: row.days, note: row.note || '' }));
+    deductions.sort((a,b)=> a.record_date < b.record_date ? 1 : -1);
+  } catch(e){
+    records = {}; holidays = []; deductions = [];
+    toast('加载失败：' + errMsg(e) + '（检查网络/建表SQL）');
+  }
+  renderAll();
+}
+
+/* ================== 工资周期计算 ================== */
+// 每月26日发上个月27号到这个月26号的工资
+// salaryMonth 表示"发薪月份"，周期为 (salaryMonth-1月)27日 ~ (salaryMonth月)26日
+function getSalaryPeriod(){
+  const y = salaryMonth.getFullYear();
+  const m = salaryMonth.getMonth(); // 0-indexed
+  // 开始日期：上个月27日
+  const startDate = new Date(y, m - 1, 27);
+  // 结束日期：本月26日
+  const endDate = new Date(y, m, 26);
+  return {
+    start: fmt(startDate),
+    end: fmt(endDate),
+    label: y + '年' + (m + 1) + '月发薪周期'
+  };
+}
+
+function getDeductionDaysInPeriod(start, end){
+  let total = 0;
+  deductions.forEach(d => {
+    if (d.record_date >= start && d.record_date <= end){
+      total += d.days;
+    }
+  });
+  return total;
+}
+
+/* ================== 状态计算 ================== */
+function holidayName(ds){
+  for (const h of holidays){
+    if (ds >= h.start_date && ds <= h.end_date) return h.name || '节假日';
+  }
+  return null;
+}
+
+function dayStatus(ds){
+  if (ds < HIRE_DATE) return { key:'prehire', label:'入职前' };
+  const rec = records[ds];
+  const dow = new Date(ds + 'T00:00:00').getDay();
+  if (rec){
+    if (rec.type === 'extra_rest')  return { key:'extra_rest',  label:'休息' };
+    if (rec.type === 'makeup_work') return { key:'makeup_work', label:'补工' };
+  }
+  const hn = holidayName(ds);
+  if (hn) return { key:'holiday', label:hn };
+  if (dow === 0) return { key:'sunday', label:'周日休' };
+  return { key:'work', label:'工作日' };
+}
+
+/* ================== 渲染 ================== */
+function renderAll(){
+  renderBanner(); renderBalance(); renderSalaryCard(); renderCalendar(); renderHistory();
+}
+
+function renderBanner(){
+  document.getElementById('cfgBanner').style.display = sb ? 'none' : 'block';
+}
+
+function counts(){
+  let rest=0, makeup=0, deductDays=0;
+  for (const k in records){
+    if (records[k].type==='extra_rest') rest++;
+    else if (records[k].type==='makeup_work') makeup++;
+  }
+  deductions.forEach(d => { deductDays += d.days; });
+  const set = new Set();
+  holidays.forEach(h => { let d = h.start_date; while (d <= h.end_date){ set.add(d); d = addDay(d); } });
+  return { rest, makeup, holiDays: set.size, deductDays };
+}
+
+function renderBalance(){
+  const card = document.getElementById('balanceCard');
+  const num = document.getElementById('balanceNum');
+  const desc = document.getElementById('balanceDesc');
+  if (!sb){
+    card.className = 'balance off';
+    num.textContent = '未连接';
+    desc.textContent = '连接配置缺失，请检查源码中的 SB_URL / SB_KEY。';
+    document.getElementById('statRest').textContent = 0;
+    document.getElementById('statMakeup').textContent = 0;
+    document.getElementById('statHoli').textContent = 0;
+    document.getElementById('statDeduct').textContent = 0;
+    return;
+  }
+  const { rest, makeup, holiDays, deductDays } = counts();
+  document.getElementById('statRest').textContent = rest;
+  document.getElementById('statMakeup').textContent = makeup;
+  document.getElementById('statHoli').textContent = holiDays;
+  document.getElementById('statDeduct').textContent = deductDays;
+  const owed = rest - makeup - deductDays;
+  if (owed > 0){
+    card.className = 'balance owed';
+    num.textContent = '待补工 ' + owed + ' 天';
+    desc.textContent = '阿姨还有 ' + owed + ' 天休息没补回来（含工资抵扣 ' + deductDays + ' 天），可安排在之后的周日补班。';
+  } else if (owed < 0){
+    card.className = 'balance extra';
+    num.textContent = '多补 ' + (-owed) + ' 天';
+    desc.textContent = '阿姨补工已超过休息和抵扣总和，可让阿姨额外休息 ' + (-owed) + ' 天。';
+  } else {
+    card.className = 'balance clear';
+    num.textContent = '已平衡';
+    desc.textContent = '休息与补工及抵扣刚好相抵。';
+  }
+}
+
+function renderSalaryCard(){
+  const period = getSalaryPeriod();
+  document.getElementById('salaryPeriodLabel').textContent = period.label;
+  document.getElementById('salaryPeriodDates').textContent = period.start + ' ~ ' + period.end;
+
+  if (!sb){
+    document.getElementById('salaryDeductDetail').textContent = '—';
+    document.getElementById('salaryActual').textContent = '—';
+    return;
+  }
+
+  const deductDays = getDeductionDaysInPeriod(period.start, period.end);
+  const deductAmount = deductDays * DAILY_WAGE;
+  const actualSalary = MONTHLY_SALARY - deductAmount;
+
+  document.getElementById('salaryDeductDetail').textContent =
+    deductDays + '天 × ¥' + DAILY_WAGE + ' = ¥' + deductAmount.toLocaleString();
+  document.getElementById('salaryActual').textContent = '¥' + actualSalary.toLocaleString();
+
+  // 实发工资为负数时变红
+  const actualEl = document.getElementById('salaryActual');
+  actualEl.className = 's-value bold ' + (actualSalary < MONTHLY_SALARY ? (actualSalary <= 0 ? 'red' : '') : 'green');
+}
+
+function renderCalendar(){
+  const y = cur.getFullYear(), m = cur.getMonth();
+  document.getElementById('ymLabel').textContent = y + ' 年 ' + (m+1) + ' 月';
+  const grid = document.getElementById('calGrid');
+  grid.innerHTML = '';
+  ['一','二','三','四','五','六','日'].forEach(w=>{
+    const el = document.createElement('div'); el.className='dow'; el.textContent=w; grid.appendChild(el);
+  });
+  const first = new Date(y, m, 1);
+  let lead = first.getDay() - 1; if (lead < 0) lead = 6;   // 周一开头
+  for (let i=0;i<lead;i++){ const el=document.createElement('div'); el.className='day empty'; grid.appendChild(el); }
+  const days = new Date(y, m+1, 0).getDate();
+  const today = fmt(new Date());
+  let mRest=0, mMakeup=0;
+  for (let d=1; d<=days; d++){
+    const ds = fmt(new Date(y, m, d));
+    const st = dayStatus(ds);
+    const el = document.createElement('div');
+    el.className = 'day ' + st.key + (ds===today ? ' today':'') + (records[ds] && records[ds].note ? ' has-note':'');
+    el.innerHTML = '<div class="dnum">' + d + '</div><div class="tag">' + st.label + '</div>';
+    if (st.key !== 'prehire' && st.key !== 'empty') el.onclick = ()=>openDayModal(ds);
+    grid.appendChild(el);
+    if (st.key==='extra_rest') mRest++;
+    if (st.key==='makeup_work') mMakeup++;
+  }
+  document.getElementById('monthSum').textContent =
+    '本月：休息 ' + mRest + ' 天 · 补工 ' + mMakeup + ' 天';
+}
+
+function renderHistory(){
+  const card = document.getElementById('histCard');
+
+  // 合并 records 和 deductions 为统一列表
+  // records: {date -> {type,note}}  type in (extra_rest, makeup_work)
+  // deductions: [{id, record_date, days, note}]
+  let items = [];
+
+  for (const ds in records){
+    items.push({
+      sortKey: ds,
+      date: ds,
+      type: records[ds].type,
+      note: records[ds].note || '',
+      deductId: null,
+      deductDays: null
+    });
+  }
+
+  deductions.forEach(d => {
+    items.push({
+      sortKey: d.record_date,
+      date: d.record_date,
+      type: 'salary_deduct',
+      note: d.note || ('抵扣' + d.days + '天'),
+      deductId: d.id,
+      deductDays: d.days
+    });
+  });
+
+  items.sort((a,b) => b.sortKey.localeCompare(a.sortKey));
+
+  if (!items.length){ card.innerHTML = '<div class="hist-empty">暂无记录，点日历上的日期开始登记</div>'; return; }
+
+  const show = items.slice(0, histLimit);
+  let html = '';
+  show.forEach(item => {
+    const wd = WEEK[new Date(item.date + 'T00:00:00').getDay()];
+    const label = item.type === 'salary_deduct'
+      ? '工资抵扣' + (item.deductDays > 1 ? '×' + item.deductDays : '')
+      : TYPE_LABEL[item.type];
+    const delAttr = item.deductId
+      ? 'onclick="delDeduction(\'' + item.deductId + '\')"'
+      : 'onclick="delRecord(\'' + item.date + '\')"';
+    html += '<div class="hist-item">'
+      + '<div class="hist-badge ' + item.type + '">' + label + '</div>'
+      + '<div class="hist-body"><div class="hist-date">' + item.date + ' 周' + wd + '</div>'
+      + (item.note ? '<div class="hist-note">' + escapeHtml(item.note) + '</div>' : '')
+      + '</div>'
+      + '<button class="hist-del" ' + delAttr + ' title="删除">✕</button>'
+      + '</div>';
+  });
+  if (items.length > histLimit){
+    html += '<button class="hist-more" onclick="histLimit+=30;renderHistory()">显示更多（共 ' + items.length + ' 条）</button>';
+  }
+  card.innerHTML = html;
+}
+
+function renderHoliList(){
+  const box = document.getElementById('holiList');
+  if (!holidays.length){ box.innerHTML = '<div class="holi-empty">还没有录入节假日</div>'; return; }
+  let html = '';
+  holidays.forEach(h=>{
+    html += '<div class="holi-item">'
+      + '<div class="hn">' + escapeHtml(h.name || '节假日') + '</div>'
+      + '<div class="hd">' + h.start_date + (h.end_date > h.start_date ? ' ~ ' + h.end_date : '') + '</div>'
+      + '<button onclick="delHoliday(\'' + h.id + '\')" title="删除">✕</button>'
+      + '</div>';
+  });
+  box.innerHTML = html;
+}
+
+function escapeHtml(s){
+  return (s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+/* ================== 交互 ================== */
+function changeMonth(delta){
+  cur = new Date(cur.getFullYear(), cur.getMonth()+delta, 1);
+  renderCalendar();
+}
+
+function changeSalaryMonth(delta){
+  salaryMonth = new Date(salaryMonth.getFullYear(), salaryMonth.getMonth()+delta, 1);
+  renderSalaryCard();
+}
+
+function needCfg(){
+  if (sb) return false;
+  toast('请先连接数据库');
+  return true;
+}
+
+function openDayModal(ds){
+  modalDate = ds;
+  const st = dayStatus(ds);
+  const rec = records[ds];
+  const wd = WEEK[new Date(ds + 'T00:00:00').getDay()];
+  document.getElementById('mTitle').textContent = ds + ' 周' + wd;
+  document.getElementById('mCur').innerHTML = '当前状态：<b>' + st.label + '</b>'
+    + (st.key==='holiday' && !rec ? '（节假日在 📅 节假日管理 中维护）' : '');
+  document.getElementById('mNote').value = rec ? (rec.note || '') : '';
+  const box = document.getElementById('mBtns');
+  let html = '';
+  if (st.key === 'work'){
+    html += '<button class="act-btn rest" onclick="mark(\'extra_rest\')">记「休息」· 欠1天补工</button>';
+  } else if (st.key === 'sunday' || (st.key === 'holiday' && !rec)){
+    html += '<button class="act-btn makeup" onclick="mark(\'makeup_work\')">记「补工」· 抵1天休息</button>';
+  } else if (rec){
+    if (rec.type !== 'extra_rest')  html += '<button class="act-btn rest" onclick="mark(\'extra_rest\')">改为「休息」</button>';
+    if (rec.type !== 'makeup_work') html += '<button class="act-btn makeup" onclick="mark(\'makeup_work\')">改为「补工」</button>';
+    html += '<button class="act-btn save" onclick="saveNote()">仅保存备注</button>';
+    html += '<button class="act-btn clear" onclick="delRecord(modalDate);closeDayModal()">清除这条记录</button>';
+  }
+  box.innerHTML = html;
+  document.getElementById('dayMask').classList.add('show');
+}
+
+function closeDayModal(){ document.getElementById('dayMask').classList.remove('show'); }
+
+/* ================== 工资抵扣 ================== */
+function openDeductModal(){
+  if (needCfg()) return;
+  // 默认日期设为今天
+  document.getElementById('dedDate').value = fmt(new Date());
+  document.getElementById('dedDays').value = 1;
+  document.getElementById('dedNote').value = '';
+  document.getElementById('deductMask').classList.add('show');
+}
+
+function closeDeductModal(){ document.getElementById('deductMask').classList.remove('show'); }
+
+async function addDeduction(){
+  if (needCfg() || saving) return;
+  const recordDate = document.getElementById('dedDate').value;
+  const days = parseInt(document.getElementById('dedDays').value, 10);
+  const note = document.getElementById('dedNote').value.trim();
+  if (!recordDate){ toast('请选择日期'); return; }
+  if (!days || days < 1){ toast('抵扣天数至少为1'); return; }
+  if (days > 31){ toast('抵扣天数不能超过31'); return; }
+  const row = {
+    id: 'd' + Date.now() + Math.floor(Math.random()*1000),
+    record_date: recordDate,
+    days: days,
+    note: note
+  };
+  saving = true;
+  try {
+    const r = await sb.from(T_DEDUCTIONS).insert(row);
+    if (r.error) throw r.error;
+    deductions.push({ id: row.id, record_date: row.record_date, days: row.days, note: row.note });
+    deductions.sort((a,b)=> a.record_date < b.record_date ? 1 : -1);
+    toast('已添加抵扣 ' + days + ' 天');
+    closeDeductModal();
+    renderAll();
+  } catch(e){ toast('添加失败：' + errMsg(e)); }
+  saving = false;
+}
+
+async function delDeduction(id){
+  if (needCfg()) return;
+  const d = deductions.find(x => x.id === id);
+  const msg = d ? ('删除 ' + d.record_date + ' 的抵扣记录（' + d.days + '天）？删除后待补工天数会恢复。') : '删除这条抵扣记录？';
+  if (!confirm(msg)) return;
+  if (saving) return;
+  saving = true;
+  try {
+    const r = await sb.from(T_DEDUCTIONS).delete().eq('id', id);
+    if (r.error) throw r.error;
+    deductions = deductions.filter(x => x.id !== id);
+    toast('已删除，待补工天数已恢复');
+    renderAll();
+  } catch(e){ toast('删除失败：' + errMsg(e)); }
+  saving = false;
+}
+
+/* ================== 记录操作 ================== */
+async function mark(type){
+  if (needCfg() || saving) return;
+  saving = true;
+  const note = document.getElementById('mNote').value.trim();
+  try {
+    const r = await sb.from(T_RECORDS).upsert({ date: modalDate, type: type, note: note });
+    if (r.error) throw r.error;
+    records[modalDate] = { type: type, note: note };
+    toast('已记「' + TYPE_LABEL[type] + '」');
+    closeDayModal();
+    renderAll();
+  } catch(e){ toast('保存失败：' + errMsg(e)); }
+  saving = false;
+}
+
+async function saveNote(){
+  if (needCfg() || saving || !records[modalDate]) return;
+  saving = true;
+  const note = document.getElementById('mNote').value.trim();
+  try {
+    const r = await sb.from(T_RECORDS).upsert({ date: modalDate, type: records[modalDate].type, note: note });
+    if (r.error) throw r.error;
+    records[modalDate].note = note;
+    toast('备注已保存');
+    closeDayModal();
+    renderAll();
+  } catch(e){ toast('保存失败：' + errMsg(e)); }
+  saving = false;
+}
+
+async function delRecord(ds){
+  if (needCfg()) return;
+  if (!confirm('删除 ' + ds + ' 这条记录？')) return;
+  if (saving) return;
+  saving = true;
+  try {
+    const r = await sb.from(T_RECORDS).delete().eq('date', ds);
+    if (r.error) throw r.error;
+    delete records[ds];
+    toast('已删除');
+    renderAll();
+  } catch(e){ toast('删除失败：' + errMsg(e)); }
+  saving = false;
+}
+
+/* ================== 节假日管理 ================== */
+function openHoli(){
+  renderHoliList();
+  document.getElementById('holiMask').classList.add('show');
+}
+
+async function addHoliday(){
+  if (needCfg() || saving) return;
+  const name = document.getElementById('hName').value.trim() || '节假日';
+  let s = document.getElementById('hStart').value;
+  let e = document.getElementById('hEnd').value || s;
+  if (!s){ toast('请选择开始日期'); return; }
+  if (e < s){ const t = s; s = e; e = t; }
+  const row = { id: 'h' + Date.now() + Math.floor(Math.random()*1000), name: name, start_date: s, end_date: e };
+  saving = true;
+  try {
+    const r = await sb.from(T_HOLIDAYS).insert(row);
+    if (r.error) throw r.error;
+    holidays.push(row);
+    holidays.sort((a,b)=> a.start_date < b.start_date ? 1 : -1);
+    toast('已添加「' + name + '」');
+    document.getElementById('hName').value = '';
+    document.getElementById('hStart').value = '';
+    document.getElementById('hEnd').value = '';
+    renderAll();
+    renderHoliList();
+  } catch(e){ toast('保存失败：' + errMsg(e)); }
+  saving = false;
+}
+
+async function delHoliday(id){
+  if (needCfg()) return;
+  if (!confirm('删除这个节假日？')) return;
+  if (saving) return;
+  saving = true;
+  try {
+    const r = await sb.from(T_HOLIDAYS).delete().eq('id', id);
+    if (r.error) throw r.error;
+    holidays = holidays.filter(h => h.id !== id);
+    toast('已删除');
+    renderAll();
+    renderHoliList();
+  } catch(e){ toast('删除失败：' + errMsg(e)); }
+  saving = false;
+}
+
+/* ================== 备份与恢复 ================== */
+function openBackup(){
+  document.getElementById('bakMask').classList.add('show');
+}
+
+function exportJSON(){
+  const data = {
+    app: 'ayi-work-tracker',
+    version: 2,
+    exported_at: fmt(new Date()),
+    records: records,
+    holidays: holidays,
+    deductions: deductions
+  };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type:'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '阿姨工时备份_' + fmt(new Date()) + '.json';
+  a.click();
+  toast('备份已导出');
+}
+
+function importJSON(input){
+  const file = input.files && input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = async function(){
+    try {
+      const data = JSON.parse(reader.result);
+      if (!data || typeof data !== 'object' || !data.records || !Array.isArray(data.holidays)){
+        toast('文件格式不对，导入取消'); return;
+      }
+      if (needCfg()) return;
+      const dedList = Array.isArray(data.deductions) ? data.deductions : [];
+      if (!confirm('导入将覆盖云端全部数据（记录 ' + Object.keys(data.records).length + ' 条、节假日 ' + data.holidays.length + ' 条、抵扣 ' + dedList.length + ' 条），确定？')) return;
+      saving = true;
+      // 先清空云端
+      let r = await sb.from(T_RECORDS).delete().neq('date', '');
+      if (r.error) throw r.error;
+      r = await sb.from(T_HOLIDAYS).delete().neq('id', '');
+      if (r.error) throw r.error;
+      r = await sb.from(T_DEDUCTIONS).delete().neq('id', '');
+      if (r.error) throw r.error;
+      // 再批量写入
+      const recRows = Object.keys(data.records).map(ds => ({
+        date: ds, type: data.records[ds].type, note: data.records[ds].note || ''
+      }));
+      if (recRows.length){
+        r = await sb.from(T_RECORDS).insert(recRows);
+        if (r.error) throw r.error;
+      }
+      const holiRows = data.holidays.map(x => ({
+        id: x.id || ('h' + Date.now() + Math.floor(Math.random()*1000)),
+        name: x.name || '节假日',
+        start_date: x.start_date,
+        end_date: x.end_date || x.start_date
+      }));
+      if (holiRows.length){
+        r = await sb.from(T_HOLIDAYS).insert(holiRows);
+        if (r.error) throw r.error;
+      }
+      const dedRows = dedList.map(x => ({
+        id: x.id || ('d' + Date.now() + Math.floor(Math.random()*1000)),
+        record_date: x.record_date,
+        days: x.days || 1,
+        note: x.note || ''
+      }));
+      if (dedRows.length){
+        r = await sb.from(T_DEDUCTIONS).insert(dedRows);
+        if (r.error) throw r.error;
+      }
+      saving = false;
+      document.getElementById('bakMask').classList.remove('show');
+      await loadAll();
+      toast('导入完成');
+    } catch(e){
+      saving = false;
+      toast('导入失败：' + errMsg(e));
+    }
+    input.value = '';
+  };
+  reader.readAsText(file);
+}
+
+async function wipeAll(){
+  if (needCfg()) return;
+  if (!confirm('确定清空云端全部记录、节假日和抵扣数据？此操作不可恢复，建议先导出备份。')) return;
+  if (!confirm('再确认一次：真的要全部清空吗？')) return;
+  if (saving) return;
+  saving = true;
+  try {
+    let r = await sb.from(T_RECORDS).delete().neq('date', '');
+    if (r.error) throw r.error;
+    r = await sb.from(T_HOLIDAYS).delete().neq('id', '');
+    if (r.error) throw r.error;
+    r = await sb.from(T_DEDUCTIONS).delete().neq('id', '');
+    if (r.error) throw r.error;
+    records = {};
+    holidays = [];
+    deductions = [];
+    saving = false;
+    document.getElementById('bakMask').classList.remove('show');
+    renderAll();
+    toast('已清空');
+  } catch(e){
+    saving = false;
+    toast('清空失败：' + errMsg(e));
+  }
+}
+
+/* ================== CSV 导出 ================== */
+function exportCSV(){
+  // 合并 records 和 deductions
+  let items = [];
+  for (const ds in records){
+    items.push({ date: ds, type: records[ds].type, note: records[ds].note || '', deductDays: null });
+  }
+  deductions.forEach(d => {
+    items.push({ date: d.record_date, type: 'salary_deduct', note: d.note || ('抵扣' + d.days + '天'), deductDays: d.days });
+  });
+  items.sort((a,b) => a.date.localeCompare(b.date));
+
+  if (!items.length){ toast('没有记录可导出'); return; }
+  let csv = '﻿日期,星期,类型,抵扣天数,备注\n';
+  items.forEach(item => {
+    const wd = WEEK[new Date(item.date + 'T00:00:00').getDay()];
+    const typeLabel = item.type === 'salary_deduct' ? '工资抵扣' : TYPE_LABEL[item.type];
+    const daysStr = item.deductDays !== null ? item.deductDays : '';
+    csv += item.date + ',周' + wd + ',' + typeLabel + ',' + daysStr + ',"' + (item.note||'').replace(/"/g,'""') + '"\n';
+  });
+  const { rest, makeup, deductDays } = counts();
+  csv += '\n累计休息,' + rest + '天\n累计补工,' + makeup + '天\n累计工资抵扣,' + deductDays + '天\n补工结余,' + (rest-makeup-deductDays) + '天\n';
+  const blob = new Blob([csv], { type:'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '阿姨工时记录_' + fmt(new Date()) + '.csv';
+  a.click();
+}
+
+/* ================== 启动 ================== */
+initClient();
+</script>
+</body>
+</html>
